@@ -70,12 +70,17 @@ ALLOCATE_ENV = {'COLAB_CLI_ASSIGN_RETRIES': '0', 'COLAB_CLI_REQUEST_TIMEOUT': '1
 ALLOCATE_TIMEOUT = 300
 RETRY_INTERVAL = 30  # seconds between two allocation attempts of one `start`
 # The one failure `start` retries unattended: the server itself answered a request of
-# `colab new` with a transient 5xx, so nothing was accepted. A read timeout (the request
-# may still be honoured later), a refusal (quota, entitlement, too many sessions) and any
+# `colab new` with 502 or 503. That answer is not proof that nothing was accepted (the
+# CLI itself treats it as an uncertain POST), so the retry also depends on the server
+# list: three reads after the failure, the next attempt's own preflight, and one more
+# look after a successful allocation (_allocate) all refuse or report an unattributed
+# `?` VM. A read timeout and a 504 (the gateway stopped waiting: the same thing seen
+# from one hop further away), a refusal (quota, entitlement, too many sessions) and any
 # output this does not recognise all need a person.
+# Matched against the CLI's last error with all whitespace removed (see transient_refusal).
 TRANSIENT_REFUSAL = re.compile(
-    r'ColabRequestError: Failed to issue request (?:GET|POST) \S+: '
-    r'(?:Bad Gateway|Service Unavailable|Gateway Timeout)\s*\Z')
+    r'Failedtoissuerequest(?:GET|POST)https://\S+:'
+    r'(?:BadGateway|ServiceUnavailable)\Z')
 CONFIRM_INTERVAL = 5  # seconds between the server reads that prove nothing was allocated
 # First contact with a VM allocated seconds ago. Its Jupyter server may still be coming up:
 # on 2026-11-10 the kernel took 12 s to create and 30 s to connect (usually under 1 s
@@ -971,7 +976,17 @@ def relay_cli_output(result):
 def transient_refusal(stderr):
     if isinstance(stderr, bytes):
         stderr = stderr.decode('utf-8', 'replace')
-    return isinstance(stderr, str) and bool(TRANSIENT_REFUSAL.search(stderr.rstrip()))
+    if not isinstance(stderr, str):
+        return False
+    # The CLI prints its errors through rich, which wraps them at the terminal width (80
+    # columns into a pipe). The real 503 of 2026-11-10 22:48 arrived as
+    #   ColabRequestError: Failed to issue request POST \n
+    #   https://…/tun/m/assign?nbh=…\n
+    #   …&variant=GPU&accelerator=A100: Service Unavailable
+    # and the first version of this check, written for one line, called it not retryable.
+    # Only the last error counts, and it must be the last thing printed.
+    _, found, last = stderr.rpartition('ColabRequestError:')
+    return bool(found) and bool(TRANSIENT_REFUSAL.match(''.join(last.split())))
 
 
 def _allocate(lease, phase):
@@ -997,11 +1012,22 @@ def _allocate(lease, phase):
             save_state(lease)
             event('Colab CLI 申请 VM 失败', returncode=exc.returncode)
             raise
-        lease['endpoint'] = next((e for e, n in server_sessions().items()
+        assignments = server_sessions()
+        lease['endpoint'] = next((e for e, n in assignments.items()
                                   if n == lease['session']), None)
         if not lease['endpoint']:
             raise RuntimeError('未能确认新分配的身份')
         save_state(lease)
+        # An earlier attempt of this `start` may have been honoured after the next
+        # attempt's preflight had already read the server; a VM started from the browser
+        # in the meantime looks the same. Either way it has no local name (`?`), is
+        # billed, and is never released by this tool, which only releases what it can
+        # attribute. The new VM is ours and stays; the other one needs a person.
+        strays = sum(1 for name in assignments.values() if name == '?')
+        if strays:
+            event('⚠️ 服务端另有身份不明的 VM 正在计费（可能是此前被拒的申请事后兑现，'
+                  '或同期从浏览器启动的）；本工具不会回收它，请到 Colab 控制台核对并释放',
+                  unattributed=strays)
 
 
 def _verify_gpu(lease):

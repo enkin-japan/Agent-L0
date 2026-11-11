@@ -997,6 +997,7 @@ enum L10n {
         "当前后端不支持邮件发送设置（需要更新执行层）。": ("このバックエンドはメール送信設定に対応していません（実行層の更新が必要です）。", "This backend does not support email settings (the execution layer needs an update)."),
         // publish_page：工具显示名、审批卡预览行标签、设置页「页面发布」
         "发布页面": ("ページを公開", "Publish page"),
+        "撤下页面": ("ページの公開を取り消す", "Unpublish page"),
         "页面文件": ("ファイル", "File"),
         "发布到": ("公開先", "Site"),
         "页面发布": ("ページ公開", "Page publishing"),

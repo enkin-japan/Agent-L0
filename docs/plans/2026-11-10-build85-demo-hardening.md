@@ -227,3 +227,122 @@ origin/main 上，用户定「彩排通过后再合并发版」；本机已用 `
 该步要 `skill_invoke` + 两次读回被截断的剧本正文 + `write_file` 共 4 次迭代，正好耗尽步内预算，随后重排计划继续，任务不受影响，
 但屏幕上有个 ✗、并多花一次重排；根因仍是剧本正文（约 7.6K 字符）超过 `observation_max_chars` 4000 被截断。
 ② 页面上的事实（见顷时间、交通、费用）三次候选不同，未逐条对出处核对。③ 页面数字未核对同 §6.7。
+
+**发版记录（11-11 12:08–12:32）**：用户定「直接发彩排过的这一版」。main 快进到 `e7863de2` 并推送（`9860f4e2..e7863de2`，
+含 eae2d483、20694f22）。`release-macos.sh` 从干净 worktree 跑：① 构建 ② app 公证通过 ③ DMG ④ DMG 公证通过 ⑤ appcast
+⑥ `macos-0.16.0-86` 已公开（DMG 711 MB + 86-81…86-85 五个 delta），正式 feed（Agent-L0 · updates）已含 86；
+**旧版兼容 feed 同步失败**——`enkin-japan/Agent-L0-macOS-app` 解析不到（仓库不存在或无权访问；只影响 build ≤74 的旧装机），
+脚本在此退出，⑦ 未执行；主会话按脚本同样步骤手动装了钉票版（stapler validate 通过）并重启 app。
+两处场务教训：(a) 发布脚本要求 HEAD 在 origin/main 上——分支上发不了版，只能本机 `bundle-macos.sh` 装来彩排；
+(b) 干净 worktree 里 `apple-app/releases` 软链不被 `.gitignore` 的 `apple-app/releases/` 匹配（带斜杠只认目录），会触发
+「工作树不干净」守卫——在 `.git/info/exclude` 加一行 `apple-app/releases`。
+**未了**：旧版 feed 仓库的去留（若已弃用，删脚本里那段同步）；发版前攒下的三处改动（保存按钮、登录被拒文案、成功文案）
+与剧本正文截断导致的 ✗ 留到下一版；colab 折行修正仍未过两道门、未提交；阶段复审（9860f4e2..e7863de2）。
+
+**用户确认（11-11 12:4x）**：旧版兼容 feed 仓库已弃用——`release-macos.sh` 里向 LEGACY_RELEASE_REPO 同步的那段下次发版前删。
+之后的起机由用户自己来，主会话不管；本轮到此为止（「先且这样」）。
+
+### 6.9 build 86 阶段复审（9860f4e2..e7863de2；11-11 下午）
+
+stage-reviewer 只读复审，无 Critical；2 条 Major 各派一名质疑者（reviewer，默认立场驳倒），主会话再对照源码核实。
+复审另行重算并确认：工具声明 token（12316 / 12429 / 4540 / 4502，EXPECTED_DECLS 58）、四个门文件 405 passed、
+变异表 14 项测试名与断言、六份彩排页面的字数 / 卡片数 / 无双引号无外链、各次墙钟、密钥写入全部在共享锁内、
+四个设置文件的 gitignore 与打包排除、停机路径无条件、本阶段新增行不含真实邮箱 / 域名 / 路径。
+
+**Major → 质疑后均降为 Minor**
+
+- **SR-M1 colab 自动重试可能多开一台 VM** → Minor（收窄）。原述「10 s 三读后盲目重开」不成立：每次重试都重新走
+  `_preflight` → `check_start_resources`（`colab/compute_ctl.py:564-574`），服务端有 `?` 即拒。残留：第 N 次的 5xx 请求
+  在第 N+1 次 preflight 读取之后才被兑现、且 N+1 成功 → `start` 返回 0，留下一台无归属的 `?` VM（`stop` 不回收，
+  下次 `start` 才拒）。只有交互式 `start` 走重试（两条链脚本带 `--no-retry`）。服务端是否会迟到兑现：未知。
+  另：504 列为可重试与代码自己的「读超时须人工」口径矛盾；工作树的测试（`test_compute_ctl.py:973`）还把 504 钉成可重试。
+  **处置**：与未提交的折行修正合并——分配成功后的那次读取（`:1012`）也查 `?`；可重试集合去掉 504，测试改 False。
+  在此之前折行修正不提交（HEAD 上该判定对真实折行输出不匹配，实际从不重试，fail-closed）。
+- **SR-M2 写档策略 auto 时模型可无卡改写收件人白名单** → Minor（收窄，隔离临时根实测成立）。`write_file` /
+  `edit_file` / `copy_file` / `move_file` / `run_applescript` 需审批但不钉死，`_resolve_path`（`file_edit.py:164-194`）
+  不拦数据根；`mail.settings.load()` 见文件变化即重读。之后发给已登记名字的信解析到被改的地址，仅剩发信卡上的
+  「名字 <地址>」（send_email 钉死 + 仅卡片 + 批准时重算预览，仍成立）。auto 是用户自选档，缺省 default 下写档本身出卡。
+  `mail/settings.py:15`、`send_email.py:13` 的「无法发给任意地址」未加此限定；DEFERRED §11 只记了同批情形。
+  **处置**：文件工具拒写数据根下的设置 / 密钥文件，或改注释措辞并入 DEFERRED §11（待定）。
+
+**质疑过程中带出的既有问题（不在本阶段 diff 内；主会话已对照源码，未实跑）**
+
+- **X-b 免审批的 `file_extract` 可读密钥文件**（缺省策略下即成立）：`requires_approval = False`、`effect = "read"`
+  （`file_extract.py:41-42`），路径只做 expanduser；密钥路径判定 `_secret_path_hit` 全库只有 shell_exec 与
+  publish_page 调用。质疑者在隔离临时根里用假 `.secrets.env` 实测原样读回。本阶段把 SMTP 密码也放进了同一个文件，
+  影响面因此变大。读到的内容随上下文发往计算端；能否再经网页工具带出：未查。**下一版首要修补项。**
+- **X-a 写档 auto 下可无卡执行任意代码**：shell 以 `/bin/zsh -c` 启动（`shell_exec.py:898-901`，未抑制启动文件），
+  auto 下无卡写 `~/.zshenv` 后任一免审批只读命令即执行其中内容——钉死工具的保证随之可绕。build 79 起即如此；
+  PROTOCOL「auto 不得越过」与设置页脚注对 auto 的描述偏乐观。未实跑。
+- **X-c** `edit_file` 匹配失败时回显最接近的真实行（`file_edit.py:140-157`），对密钥文件可回显密钥行（auto 下无卡）。未实跑。
+- **X-d** 设置页「总是询问」脚注未列 send_email。
+
+**Minor（主会话已核实 m2 / m3 / m5 / m7；其余按复审报告记）**
+
+- m1 HEAD 上自动重试对真实折行输出不触发，但 eae2d483 标题与 `colab/README.md:65` 写成已可用；随 SR-M1 一并改。
+- m2 §6.8 写「发版前要改 ①②③」，实际按用户「直接发这一版」未改即发；三项与页面步骤的 ✗ 未进 DEFERRED §11。
+- m3 `backend/tests/test_model_visible_text.py:49` 注释仍写预算线「仅限 feat/send-email 分支」，已合入 main，过时。
+- m4 若干守卫无测试：mail 设置损坏备份（`mail/settings.py:222-232`）、`_batch_card_only` 与 `registry.is_card_only`
+  的 except 分支、Swift 侧仅卡片推送无 category 与 409 文案。
+- m5 build 85 阶段复审 m2–m5 未进任何残留清单；其中公开仓库 `backend/tests/test_web_ssrf.py:40,57-58` 的真实
+  tailnet 地址仍在。
+- m6 §6.5 的统计出自私有 CLI 日志、输出表未入库；「6 次首发全是 503」只列了 5 个时间戳；`start_retry_mutation/`
+  缺第二轮结果。
+- m7 公开仓库：§6.8 三处出现彩排联系人的姓名（e7863de2 已推送；无地址）。去留待用户定。
+- nit §6.7「剧本正文 6.6K」实测 6,758 字符。
+
+**状态**：以上均未修、未提交；阶段待用户对各项定「修 / 延后」后方可关闭。
+
+### 6.10 展示当天下午：起机、展示后拍板与着手项（11-11）
+
+**起机（用户令，租约 240 分钟）**：13:15 第一次——4 s 申请到 VM，但首次联络（GPU 检查）180 s 内未连上，
+脚本判启动失败并回收（服务端确认移除，`tailnet_cleanup: logout-unconfirmed`，约 0.1 单位）；这类「申请到后
+失败」不自动重试。13:19 主会话手动重发——30 s 申请到、GPU 检查 2 s 通过，13:33 READY（Qwen3.8-27B-INT4），
+服务端只此一台、无 `?`。用户展示后自行停机；14:29 只读核对：无实例、计费 0、余额 419.24。
+两次都没有遇到 503，自动重试路径这次未被走到。
+
+**展示后用户逐项拍板（14:3x）**：① Fastmail app 密码由用户自行注销；② 修免审批读密钥；③ 公开仓库两处
+私人信息清掉并清历史；④ 清空彩排公开页面、新增撤销功能；⑤ 审批重排为三级（一级=现有只读；写入拆成
+二级「可撤销或误操作危害不大」与三级「不可撤销的重大操作，如发信」；用户言明可继续讨论）；⑥ 修 colab；
+⑦ 删旧版 feed 同步；⑧ 提交；⑨ 发 iOS 86。其余（原清单 10–23）先落盘：见 DEFERRED §12。
+
+**已做**：
+- ⑨ iOS 86 归档并上传 App Store Connect 成功（14:51 `Upload succeeded`，Xcode 27.2 / 27B52；从主工作树
+  直接跑，`apple-app/` 与 e7863de2 一致）。
+- ④ 公开目录里上午彩排的 4 个页面已删（逐个删一个文件 + 一个空目录）。目录里另有 13:46 / 13:54 / 14:09
+  三个页面（权限 0700 / 0600，非主会话彩排所建），未动，待用户确认。
+- ⑥ `compute_ctl.py`：可重试集合去掉 504；申请成功后的服务端读取若见身份不明的 VM 即警告（保留新 VM，
+  不回收来历不明的那台）；README 同步；`test_compute_ctl.py` 87 passed。
+- ⑦ `release-macos.sh` 删 `LEGACY_RELEASE_REPO` 及同步段；`test_release_feed_migration.py` 随之改。
+- 删旧版 feed 同步的后果（一审提醒，用户 11-11 已确认该仓库弃用）：仍停在 build ≤74 的旧装机今后收不到
+  应用内更新，需手动下 Latest Release 的 DMG。
+
+**进行中（11-11 傍晚；全部未提交）**——拟作一次合并提交（版本号暂不动，仍是 86）：
+- ② 文件工具守卫 `backend/framework/utils/path_guard.py`（新）：拒读密钥类路径（名字规则沿用
+  `shell_exec._secret_path_hit`，加数据根 auth / push / registrations / api_tools、主目录凭据目录、仓库根
+  密钥位置）；拒写四个设置文件、数据根 schedules/ 与 skills/、云端咨询流水与护栏审计文件。接入
+  file_extract / write_file / edit_file / copy / move / trash / excel_research / code_explore / open_path /
+  find_files / publish_page。数学与表格沙箱的 sandbox-exec 规则加拒读（`sandbox_read_deny_rules()`，
+  规则建不出则沙箱不起）。
+- ④ `unpublish_page(url)`（`publish_page.py` 第二个类）：只认本工具返回的链接，经目录描述符核对磁盘上的
+  真实拼写，只删一个文件 + 一个目录，永不递归。工具声明 58 → 59，预算线 12450 → 12550
+  （实测 12395 / 12509；**预算线上调待用户确认**）。app 侧三语名称已加（`ChatMessage.swift`、`L10n.swift`）。
+- 一审（reviewer）5 Major：路径别名绕过（`/System/Volumes/Data` 前缀、`/.vol/设备号/文件号`）、长 s 折叠
+  绕过、读取名单比沙箱窄、`.key` 误伤 Keynote 与通用目录名误伤、名字规则分支无测试；8 Minor。已交回
+  实现者修（改按文件身份 (st_dev, st_ino) 比较，硬链接一并覆盖），二审进行中。
+  证据：会话 scratchpad `gate1-87.diff` / `gate1-87-r2.diff` / `impl-guard-unpublish.md` / `gate1-probes/`
+  （会话级，提交时把要点写进 commit message）。
+- 之后：verifier 变异证明（一审给了 15 个变体，二审更新）→ 主会话二审（守卫与文件处理逐行读）→ 提交。
+- 沙箱之外仍敞着、记入 DEFERRED §12 的：写档 auto 下 `run_applescript` 与 shell 启动文件路线（X-a）。
+
+**等用户定的**：
+1. 清历史范围 A / B / C（侦察结果：点名的两处只涉及最近 4 个提交；tailnet 域名后缀在 103 个提交前起、
+   现存 71 个文件；姓名的拼音形式在一台设备主机名里、388 个提交前起且进了一条提交说明；用户名路径
+   526 个提交前起。全仓 560 个提交，标签 13 个 + 远端的 86。`origin` = Agent-L0，另有远端 `archive`）；
+   哪个远端是公开的、`archive` 是否同清。明细：scratchpad `history-scout.md`（已打码）。
+2. 公开目录里 13:46 / 13:54 / 14:09 三个页面删不删。
+3. 预算线 12550。
+4. 审批三级化六处：三级是否恒出卡；文件安全区划法；`publish_page` 归二级还是三级；三级是否一律只能在
+   卡上批；界面操作类工具（点击 / 输入 / 按键）怎么归；知识库删除是否三级。工具现状表：scratchpad
+   `perm-map.md`（62 个工具逐行）。主会话建议：三级 = 恒出卡不可设自动；级别按「这一次调用」判
+   （同 shell）；二级须名副其实（先补备份或拒覆盖）；协议只加字段；单独一个提交与版本号。

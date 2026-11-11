@@ -6,7 +6,9 @@
 
 安全边界（免审批的依据）：
  · seatbelt（sandbox-exec）：禁全部网络（含 localhost，否则成为绕过 web_tools
-   SSRF 防线的后门）、禁全部文件写入（只放行 /dev/null）；读放行（python 要读 venv）；
+   SSRF 防线的后门）、禁全部文件写入（只放行 /dev/null）；读按黑名单收紧（python 要读
+   venv）：数据根密钥目录 / 密钥文件、家目录凭据目录与密钥形态的文件名一律禁读
+   （utils/path_guard.sandbox_read_deny_rules，每次起沙箱现算）；
  · 子进程隔离 + 墙钟超时 kill（sandbox-exec 直接 exec 目标进程，同 PID，杀得干净）；
  · python -I（隔离模式：不读环境变量/用户 site，venv site-packages 仍生效）。
 """
@@ -15,13 +17,20 @@ import sys
 from typing import Dict
 
 # seatbelt 规则：SBPL 后写的规则优先级更高，故 allow default 之后逐条收紧。
-_SANDBOX_PROFILE = (
+_BASE_PROFILE = (
     "(version 1)"
     "(allow default)"
     "(deny network*)"
     '(deny file-write*)'
     '(allow file-write-data (literal "/dev/null"))'
 )
+
+
+def _sandbox_profile() -> str:
+    """基础规则 + 读禁令（数据根 / 测试覆盖 / 家目录按当下取）。拼不出安全规则时抛——
+    调用方据此不起沙箱，绝不退回无读禁令的 profile。"""
+    from ..utils.path_guard import sandbox_read_deny_rules
+    return _BASE_PROFILE + sandbox_read_deny_rules()
 
 # 子进程内的执行壳：argv[1] 为模型代码。预载常用数学环境（sympy 符号版
 # sqrt/pi 等后导入、覆盖 math 的浮点版，默认精确计算）；末行若是表达式则
@@ -78,7 +87,7 @@ def sandbox_available() -> bool:
     """seatbelt 探活：sandbox-exec 跑不起来就绝不无沙箱执行代码。"""
     try:
         probe = subprocess.run(
-            ["/usr/bin/sandbox-exec", "-p", _SANDBOX_PROFILE, "/usr/bin/true"],
+            ["/usr/bin/sandbox-exec", "-p", _sandbox_profile(), "/usr/bin/true"],
             capture_output=True,
         )
         return probe.returncode == 0
@@ -102,7 +111,7 @@ def execute_code(code: str, timeout: int = DEFAULT_TIMEOUT) -> Dict:
 
     try:
         proc = subprocess.run(
-            ["/usr/bin/sandbox-exec", "-p", _SANDBOX_PROFILE,
+            ["/usr/bin/sandbox-exec", "-p", _sandbox_profile(),
              sys.executable, "-I", "-B", "-c", _HARNESS, code],
             capture_output=True,
             text=True,

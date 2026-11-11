@@ -16,9 +16,10 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from ..base import BaseTool
+from ...utils import path_guard
 
 _CLIP_READ_CAP = 8000  # 剪贴板读取给模型的字符上限（超出如实截断并声明）
 
@@ -97,6 +98,11 @@ class OpenPathTool(BaseTool):
             return None
         if scheme and scheme != "file":
             return f"Invalid arguments: only http(s) URLs or local paths are allowed, got scheme {scheme!r}."
+        # 打开 = 在默认应用里展示内容，免审批的 read_ui_tree 能再读回来：密钥文件不开
+        local = unquote(urlparse(t).path) if scheme == "file" else t
+        reason = path_guard.read_block_reason(t) or path_guard.read_block_reason(local)
+        if reason:
+            return f"Invalid arguments: {reason}."
         if not Path(t).expanduser().exists():
             return f"Invalid arguments: path not found: {t} (locate it first with find_files/list_dir)."
         return None

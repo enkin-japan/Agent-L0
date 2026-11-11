@@ -962,6 +962,24 @@ class StartRetryTests(unittest.TestCase):
         cases = {
             '503': (trace + f'colab_cli.client.ColabRequestError: Failed to issue request POST {url}: Service Unavailable\n', True),
             '502 on the GET': (trace + f'colab_cli.client.ColabRequestError: Failed to issue request GET {url}: Bad Gateway\n', True),
+            # The shape the CLI really prints (rich traceback, wrapped at 80 columns; 2026-11-10 22:48).
+            '503 wrapped by rich': (
+                '│ ❱ 238 │   │   │   raise ColabRequestError(                                   │\n'
+                '│   239 │   │   │   │   f"Failed to issue request {method} {endpoint}:         │\n'
+                '╰──────────────────────────────────────────────────────────────────────────────╯\n'
+                'ColabRequestError: Failed to issue request POST \n'
+                'https://colab.example/tun/m/assign?nbh=ab4fa983_33b3_43ff_9303_0e729\n'
+                'f075cbd........&variant=GPU&accelerator=A100: Service Unavailable\n', True),
+            # A 504 is the gateway giving up on the upstream: the request may still be honoured.
+            '504 with the reason wrapped': (
+                'ColabRequestError: Failed to issue request POST \n' + url + ': Gateway\nTimeout\n', False),
+            '504 on one line': (trace + f'colab_cli.client.ColabRequestError: Failed to issue request POST {url}: Gateway Timeout\n', False),
+            'wrapped, but another 5xx': (
+                'ColabRequestError: Failed to issue request POST \n' + url + '&accelerator=A100: Internal\nServer Error\n', False),
+            'wrapped 503 followed by more output': (
+                'ColabRequestError: Failed to issue request POST \n' + url + ': Service Unavailable\n[colab] giving up\n', False),
+            'not an http url': (
+                'ColabRequestError: Failed to issue request POST file:///x: Service Unavailable\n', False),
             'read timeout': (trace + "requests.exceptions.ReadTimeout: HTTPSConnectionPool(host='colab.example', port=443): Read timed out. (read timeout=120.0)\n", False),
             'refused (412)': ('[colab] Allocation refused (precondition failed). This can mean too many active sessions\n', False),
             'no entitlement (400)': ("[colab] Backend rejected accelerator 'A100'. You may not have quota\n", False),
@@ -991,6 +1009,23 @@ class StartRetryTests(unittest.TestCase):
                 ctl._allocate(lease, {'allocated': False})
         self.assertNotIn('allocation_failed', ctl.current())
         self.assertNotIn('allocation_transient', ctl.current())
+
+    def test_allocation_reports_an_unattributed_vm_next_to_the_new_one(self):
+        for extra, expected in (({}, 0), ({'stray-a': '?'}, 1), ({'stray-a': '?', 'stray-b': '?'}, 2),
+                                ({'someone-else': 'not-ours'}, 0)):
+            with self.subTest(extra=extra):
+                lease = {'session': self.S1, 'state': 'preparing'}
+                ctl._write_state(dict(lease))
+                view = {'owned-endpoint': self.S1, **extra}
+                with patch.object(ctl, 'cli'), patch.object(ctl, 'server_sessions', return_value=view), \
+                     patch.object(ctl, 'event') as event:
+                    ctl._allocate(lease, {'allocated': False})
+                # The new VM is kept either way; only the report differs.
+                self.assertEqual(ctl.current()['endpoint'], 'owned-endpoint')
+                warnings = [c for c in event.call_args_list if 'unattributed' in c.kwargs]
+                self.assertEqual([c.kwargs['unattributed'] for c in warnings], [expected] if expected else [])
+                if expected:
+                    self.assertIn('身份不明', warnings[0].args[0])
 
     def test_worker_stands_down_before_handing_a_stopped_vm_anything(self):
         lease = {'session': self.S1}

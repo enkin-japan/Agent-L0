@@ -369,3 +369,45 @@ external 态用户真的需要「接管重启」时上 3；再出现「崩溃自
   `protocol/fixtures/README.md` 做变异证明）。
 - **发信正文里的链接不设白名单**：正文由模型写，可含任意 URL；靠审批卡显示全文由人把关。
 - **SMTP 发出的信是否进「已发送」未核实**；发信结果（含收件地址）与正文会进 `tool_started` 事件与日志。
+
+## 12. 中途发表（2026-11-11）之后的搁置清单（用户 11-11 下午逐项拍板；复审记录见 docs/plans/2026-11-10-build85-demo-hardening.md §6.9 / §6.10）
+
+当天着手、不在此列的：文件工具拒读写密钥与 app 设置文件、`unpublish_page`、colab 重试两处修正、
+发布脚本删旧版 feed 同步、iOS 86 上传、公开仓库两处私人信息及其历史、审批三级化（方案讨论中）。
+
+**下一版顺手做（体验与文案）**
+- **设置页「保存」按钮位置**：邮件 / 页面发布两个分区的保存按钮在联系人列表下方，改了上面的字段容易漏按
+  （11-11 三次登录被拒的真正原因）。`MailSettingsSection.swift`、`PublishSettingsSection.swift`。
+- **登录被拒后模型会再调一次 `send_email`**（第二张卡）：结果文案（`send_email.py` 登录被拒分支）要写明
+  「用户确认设置改好之前不要再调用」。
+- **发信成功文案**：「Email sent」改为「服务器已接收」之意（SMTP 只证明受理，不证明送达）。
+- **页面步骤的红色 ✗「iteration budget exhausted (4)」**：剧本正文约 7.6K 字符，被 `observation_max_chars`
+  4000 截断，多读两次把该步的迭代预算用完；任务能恢复，但三次彩排都出现。
+- **邮件设置没有端口栏**：会场防火墙挡 465 时，官方的退路 `smtps-proxy.fastmail.com` 任意端口用不上。
+- **设置页「总是询问」脚注未列 `send_email`**（`L10n.swift` 该脚注）；随审批三级化一并改。
+- **缺测试的守卫**：mail 设置损坏备份（`mail/settings.py` 的 `.corrupt` 分支）、`_batch_card_only` 与
+  `registry.is_card_only` 的 except 分支、Swift 侧仅卡片推送无 category 与 409 文案。
+
+**记档补齐（不影响功能）**
+- build 85 阶段复审 m3–m5 与 build 86 阶段复审 m6：§6.5 的统计出自私有 CLI 日志、输出表未入库；
+  「6 次首发全是 503」只列了 5 个时间戳；`start_retry_mutation/` 缺第二轮结果；§6.7「剧本正文 6.6K」
+  实测 6,758 字符。
+- 彩排页面里的事实未逐条对来源核实；记忆召回的旧对话片段会出现在过程列表里；第一次彩排先走了
+  `research` 剧本。
+
+**研究线（展示前让路，等起机令）**
+- D48c（定稿为「渲染后实测差」）、D49（规格已写）均未派工；下一批拐点测量两臂 none / w1；开跑前在
+  `agent_cfg()` 里显式处理 `forced_answer`（见 §10 末条）。证据与规格：
+  `benchmarks/data/context-knee-20261109-d48b/ANALYSIS.md`。
+
+**收拾现场**
+- 已合入的分支 `feat/send-email`、`.claude/worktrees/` 下 7 个旧 worktree（其中的 `run_colab.sh` 不带
+  `--no-retry`，用的是各自的旧脚本）待清；清理只 unlink 软链、不 `rm -r`。
+- `docs/plans/demo-20261111/` 的展示剧本与彩排页面是否留在仓库，待定。
+
+**审批三级化定稿前仍然敞着的口子**（build 79 起既有；复审 X-a）
+- 写档策略 `auto` 时，非钉死的写入类工具（`write_file` / `edit_file` / `copy_file` / `move_file` /
+  `run_applescript`）不出卡，可改写用户主目录下任何影响后续命令行为的文件，之后免审批的只读命令即可
+  执行其中内容——钉死工具的保证随之可绕。`auto` 是用户自选档，缺省 `default` 下这些写入都出卡。
+  文件工具对密钥与 app 设置文件的拒绝（`utils/path_guard`）不覆盖这一类；要靠三级化把「工作区以外的
+  写入」归到必出卡的一级。

@@ -2,7 +2,7 @@
 # macOS 发布管线：bundle-macos.sh（构建，SKIP_INSTALL）→ app 公证+钉票 → DMG →
 #   DMG 公证+钉票 → Sparkle appcast（自动含 delta 补丁）→ 本构建自己的 GitHub Release
 #   （tag=macos-<ver>-<build>，放 DMG + 升到本版的 delta）→ appcast 的下载地址改写到
-#   各构建的 Release → appcast.xml 推到 feed 专用的滚动 release（tag=updates，两仓）→
+#   各构建的 Release → appcast.xml 推到 feed 专用的滚动 release（tag=updates）→
 #   本机重装钉票版。
 #
 # 分发模型（用户 2026-08-30 拍板；2026-10-26 改为每构建一个 Release）：
@@ -33,8 +33,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 RELEASE_REPO="enkin-japan/Agent-L0"
-# 已安装的 build 74 及更早版本仍请求旧 feed；仅镜像 XML，文件统一从新仓库下载。
-LEGACY_RELEASE_REPO="enkin-japan/Agent-L0-macOS-app"
 FEED_TAG="updates"
 # generate_appcast 只认一个前缀；先按它写，⑤ 末尾再按文件名改写到各构建的 Release。
 DL_PREFIX="https://github.com/${RELEASE_REPO}/releases/download/${FEED_TAG}/"
@@ -173,7 +171,7 @@ echo "== ⑤ 生成 appcast（EdDSA 签名 + delta 补丁）=="
 # 每个条目改指自己构建的 Release（映射不全或仍指 updates 即失败，不许半改）。
 python3 ./appcast_release_urls.py "$ARCHIVE_DIR/appcast.xml" "$RELEASE_REPO"
 
-echo "== ⑥ 发布 ${RELEASE_REPO} · ${RELEASE_TAG}（DMG + 本版 delta），再推 feed（tag=${FEED_TAG}，两仓）=="
+echo "== ⑥ 发布 ${RELEASE_REPO} · ${RELEASE_TAG}（DMG + 本版 delta），再推 feed（tag=${FEED_TAG}）=="
 NOTES_FILE="$ARCHIVE_DIR/notes-${BUILD}.md"
 if [ -f "$NOTES_FILE" ]; then notes_args=(--notes-file "$NOTES_FILE");
 else notes_args=(--notes "MacAgent ${VER} (build ${BUILD})。安装包已签名并经 Apple 公证；已安装用户由应用内 Sparkle 自动更新。"); fi
@@ -213,11 +211,6 @@ gh release view "$FEED_TAG" -R "$RELEASE_REPO" >/dev/null 2>&1 || \
 gh release upload "$FEED_TAG" -R "$RELEASE_REPO" --clobber "$ARCHIVE_DIR/appcast.xml"
 STRAY="$(gh release view "$FEED_TAG" -R "$RELEASE_REPO" --json assets --jq '.assets[].name' | grep -vx appcast.xml || true)"
 [ -z "$STRAY" ] || echo "   ⚠️ ${FEED_TAG} 下有 appcast.xml 以外的资产（应只放 feed）：$(printf '%s' "$STRAY" | tr '\n' ' ')"
-# 保留旧客户端的更新入口。XML 中的下载 URL 已指向正式仓库各构建的 Release。
-gh release upload "$FEED_TAG" -R "$LEGACY_RELEASE_REPO" --clobber "$ARCHIVE_DIR/appcast.xml" || {
-  echo "❌ 正式仓库已发布，但旧版 Sparkle 兼容 feed 同步失败；请补传 appcast.xml 后再结束发布。" >&2
-  exit 1
-}
 
 echo "== ⑦ 本机重装钉票版 =="
 # 发布全部落定后才动本机（复审 S1：本机便利步骤失败不许废掉已完成的付费公证发布）。

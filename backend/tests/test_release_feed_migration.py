@@ -4,12 +4,12 @@ No credentials, no network: the fake gh shadows the real one on PATH, GitHub
 tokens are stripped from the environment, and the test asserts the fake is the
 one bash resolves. The fake logs every call, answers the asset listing from
 what was uploaded to it (name, size, sha256 digest), and can be told to fail
-one step. Guards under test (2026-10-26 per-build layout): the Release is
-created as a draft before anything is uploaded, the payload (DMG + this
-build's deltas only) is uploaded and verified before the draft is published,
-and only then is the appcast pushed to the canonical feed and the legacy
-bridge, in that order; the feed-only `updates` release is created without
-taking Latest away from the build.
+one step. Guards under test (2026-11-11: the deprecated legacy feed mirror
+was removed): the Release is created as a draft before anything is uploaded,
+the payload (DMG + this build's deltas only) is uploaded and verified before
+the draft is published, and only then is the appcast pushed to the canonical
+feed; the feed-only `updates` release is created without taking Latest away
+from the build.
 """
 from pathlib import Path
 import json
@@ -37,7 +37,6 @@ if args[:2] == ['release', 'upload']:
     feed = any(a.endswith('appcast.xml') for a in args)
     if fail == 'assets' and not feed: sys.exit(17)
     if fail == 'primary_feed' and feed and repo == 'enkin-japan/Agent-L0': sys.exit(19)
-    if fail == 'legacy_feed' and feed and repo == 'enkin-japan/Agent-L0-macOS-app': sys.exit(23)
 elif args[:2] == ['release', 'view']:
     if '--json' not in args:
         # Existence probe of the feed-only release: it does not exist yet in this
@@ -82,7 +81,7 @@ def publish(source, tmp_path, failure=''):
                 'VER': VER, 'BUILD': BUILD, 'RELEASE_TAG': TAG})
     env['RELEASE_COMMIT'] = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
                                            text=True, check=True).stdout.strip()
-    variables = '\n'.join(re.findall(r'^(?:RELEASE_REPO|LEGACY_RELEASE_REPO|FEED_TAG)=.*$', source, re.M))
+    variables = '\n'.join(re.findall(r'^(?:RELEASE_REPO|FEED_TAG)=.*$', source, re.M))
     start = source.index('echo "== ⑥')
     end = source.index('echo "== ⑦', start)
     result = subprocess.run(['bash', '-c', 'set -euo pipefail\n' + variables + '\n' + source[start:end]],
@@ -99,16 +98,20 @@ def assert_delivery(source, tmp_path):
     result, calls = publish(source, tmp_path)
     assert result.returncode == 0, result.stderr
     uploads = uploads_of(calls)
-    assert len(uploads) == 3, 'both feeds must follow the payload upload'
+    assert len(uploads) == 2, 'the feed must follow the payload upload'
     payload = uploads[0]
     assert payload[2] == TAG and not any(a.endswith('appcast.xml') for a in payload), 'payload must precede the feed'
     assert any(a.endswith(f'MacAgent-{VER}-{BUILD}.dmg') for a in payload)
     assert any(a.endswith(f'MacAgent{BUILD}-98.delta') for a in payload)
     assert not any(a.endswith('MacAgent98-97.delta') for a in payload), "only this build's deltas go to its release"
     repos = [u[u.index('-R') + 1] for u in uploads]
-    assert repos == ['enkin-japan/Agent-L0', 'enkin-japan/Agent-L0', 'enkin-japan/Agent-L0-macOS-app'], 'canonical publish and legacy bridge must both be delivered'
-    assert uploads[1][2] == uploads[2][2] == 'updates'
-    assert uploads[1][-1] == uploads[2][-1] and uploads[1][-1] == str(tmp_path / 'releases' / 'appcast.xml')
+    assert repos == ['enkin-japan/Agent-L0', 'enkin-japan/Agent-L0'], 'canonical publish must be delivered'
+    assert uploads[1][2] == 'updates'
+    assert uploads[1][-1] == str(tmp_path / 'releases' / 'appcast.xml')
+    # Inverse guard: the legacy feed mirror must not come back, and everything
+    # the fake gh saw during a successful run must stay on the canonical repo.
+    repos_all = [c[c.index('-R') + 1] for c in calls if '-R' in c]
+    assert all(r == 'enkin-japan/Agent-L0' for r in repos_all), 'no call may target the deprecated legacy feed repo'
     # Draft first, before any upload; published (and marked latest) only after the
     # payload is uploaded and verified, and before any feed.
     creates = [c for c in calls if c[:2] == ['release', 'create']]
@@ -138,20 +141,24 @@ def assert_failure_stops(source, tmp_path, failure, call_count):
             assert '远端资产与本地不一致' in result.stderr
     else:
         assert published
-    if failure == 'legacy_feed':
-        assert '兼容 feed 同步失败' in result.stderr
 
 
-def test_publisher_uploads_payload_before_both_feeds(tmp_path):
+def test_publisher_uploads_payload_before_the_feed(tmp_path):
     assert_delivery(SCRIPT.read_text(), tmp_path)
 
 
-@pytest.mark.parametrize('failure,call_count', [('assets', 1), ('verify', 1), ('primary_feed', 2), ('legacy_feed', 3)])
+def test_script_has_no_legacy_feed_remnant():
+    source = SCRIPT.read_text()
+    assert 'LEGACY_RELEASE_REPO' not in source
+    assert 'Agent-L0-macOS-app' not in source
+
+
+@pytest.mark.parametrize('failure,call_count', [('assets', 1), ('verify', 1), ('primary_feed', 2)])
 def test_publication_failure_stops_later_steps(tmp_path, failure, call_count):
     assert_failure_stops(SCRIPT.read_text(), tmp_path, failure, call_count)
 
 
-@pytest.mark.parametrize('fault', ['payload', 'verify', 'legacy'])
+@pytest.mark.parametrize('fault', ['payload', 'verify'])
 def test_publication_guard_mutation(tmp_path, fault):
     """Each mutant removes one guard and must make the test that protects it fail."""
     source = SCRIPT.read_text()
@@ -160,16 +167,11 @@ def test_publication_guard_mutation(tmp_path, fault):
         assert source.count(target) == 1
         mutant = source.replace(target, ': # synthetic removal', 1)
         expect = 'returncode'   # the verification guard stops the run; assert_delivery's first assert fires
-    elif fault == 'verify':
+    else:
         start = source.index('diff "$ASSET_CHECK/local" "$ASSET_CHECK/remote"')
         end = source.index('\n', source.index('exit 1; }', start)) + 1
         mutant = source[:start] + ': # synthetic removal\n' + source[end:]
         expect = 'a failed step must fail the run'
-    else:
-        start = source.index('gh release upload "$FEED_TAG" -R "$LEGACY_RELEASE_REPO"')
-        end = source.index('\n}', start) + 2
-        mutant = source[:start] + ': # synthetic removal' + source[end:]
-        expect = 'both feeds must follow the payload upload'
     with pytest.raises(AssertionError) as failure:
         if fault == 'verify':
             assert_failure_stops(mutant, tmp_path / 'probe', 'verify', 1)

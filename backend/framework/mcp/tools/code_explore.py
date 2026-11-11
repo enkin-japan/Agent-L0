@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from ..base import BaseTool
+from ...utils import path_guard
 
 _MODES = ("explore", "symbol", "impact", "status", "init")
 _QUERY_MODES = ("explore", "symbol", "impact")
@@ -40,6 +41,10 @@ _FORBIDDEN_PREFIXES = ("/System", "/Library", "/usr", "/bin", "/sbin", "/etc",
 
 def _guard_project_path(raw: str) -> "Path | str":
     """校验仓库路径；合法返回 Path，非法返回给模型的 System Error 字符串。"""
+    # recursive：codegraph 读整棵仓库——数据根、家目录、任何受保护目录的祖先都不当仓库
+    reason = path_guard.read_block_reason(raw, recursive=True)
+    if reason:
+        return path_guard.refusal("code_explore", reason)
     p = Path(str(raw)).expanduser()
     if not p.is_absolute():
         return ("System Error: project_path must be an absolute path "
@@ -113,6 +118,10 @@ class CodeExploreTool(BaseTool):
 
     def validate_arguments(self, arguments: Dict[str, Any]) -> Optional[str]:
         """审批前确定性预检：query 缺失这类必败调用不该骗一次审批/执行。"""
+        reason = path_guard.read_block_reason((arguments or {}).get("project_path"),
+                                              recursive=True)
+        if reason:
+            return path_guard.refusal(self.name, reason)
         mode = str((arguments or {}).get("mode", "explore"))
         if mode not in _MODES:
             return f"unknown mode {mode!r} (use {'/'.join(_MODES)})"

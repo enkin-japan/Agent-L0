@@ -48,6 +48,7 @@ WRITE_TOOLS = {
     "deck_critique", "deck_export_pdf", "deck_export_pptx", "deck_init",
     "deck_remove_slide", "deck_set_slide",
     "clipboard_write", "notify_user", "send_email", "publish_page", "open_path", "write_document", "excel_research",
+    "unpublish_page",
     "edit_file", "write_file", "copy_file", "move_file", "trash_file", "media_download",
     "memory_write", "calendar_add", "reminder_add",
     "rag_delete_category", "rag_delete_document", "rag_insert_document", "rag_mark_stale",

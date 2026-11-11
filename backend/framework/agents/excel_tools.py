@@ -13,7 +13,8 @@
 
  2. **seatbelt 写放行工作区**。math 沙箱全禁写；Excel 必须落盘，故 profile 只放行
     会话工作区 work/ 子树（SBPL 后写规则优先级更高）。网络仍全禁（断网沙箱是
-    单元格 prompt-injection 的最后防线之一），读放行（python 要读 venv）。
+    单元格 prompt-injection 的最后防线之一），读按黑名单收紧（python 要读 venv；密钥位置禁读，
+    见 utils/path_guard.sandbox_read_deny_rules）。
 
 工作区布局 sessions/{id}/excel/：
   uploads/   用户原件副本（work 之外 → 模型进程写不了；"永不原地改原件"物理成立）
@@ -78,7 +79,9 @@ for line in sys.stdin:
 
 
 def _seatbelt_profile(workdir: Path) -> str:
-    """禁网 + 只放行 workdir 子树与 /dev/null 写。SBPL 后写的规则优先级更高。"""
+    """禁网 + 只放行 workdir 子树与 /dev/null 写 + 密钥位置禁读（utils/path_guard，与 run_math
+    同一份读禁令；工作簿在 workdir 里，不受影响）。SBPL 后写的规则优先级更高。"""
+    from ..utils.path_guard import sandbox_read_deny_rules
     wd = str(workdir.resolve())
     if '"' in wd or "\\" in wd:
         raise ValueError(f"workdir path not SBPL-safe: {wd!r}")
@@ -89,6 +92,7 @@ def _seatbelt_profile(workdir: Path) -> str:
         "(deny file-write*)"
         f'(allow file-write* (subpath "{wd}"))'
         '(allow file-write-data (literal "/dev/null"))'
+        + sandbox_read_deny_rules()
     )
 
 

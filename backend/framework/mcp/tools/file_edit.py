@@ -22,6 +22,7 @@ import tempfile
 from typing import Optional
 
 from ..base import BaseTool
+from ...utils import path_guard
 
 
 # ── 写后语法自检（D2 谎报围堵 #84，2026-08-10 实案：write_file 落盘的 index.js 尾部
@@ -161,7 +162,7 @@ def _not_found_feedback(text: str, old_string: str) -> str:
 _WORKSPACE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
-def _resolve_path(path: str, must_exist: bool):
+def _resolve_path(path: str, must_exist: bool, tool: str):
     """路径解析：返回 (绝对路径, 出货URL或None, 错误消息或None)。
 
     绝对路径/~ 开头：原语义不变。相对路径：视为会话工作区文件名，落
@@ -186,12 +187,31 @@ def _resolve_path(path: str, must_exist: bool):
         assets.mkdir(parents=True, exist_ok=True)
         p = str(assets / name)
         url = f"/api/v1/files/{session.session_id}/assets/{name}"
+    # 路径守卫（utils/path_guard）：密钥与 app 控制文件不经文件工具改写——在存在性检查与
+    # 任何读取之前，edit_file 的「未命中回喂原文片段」因此碰不到这些文件
+    reason = path_guard.write_block_reason(p)
+    if reason:
+        return None, None, path_guard.refusal(tool, reason)
     if must_exist and not os.path.isfile(p):
         return None, None, (f"System Error: file does not exist: {p}. "
                             "Check the path with run_shell_command (ls), or use write_file to create a new file.")
     if os.path.isdir(p):
         return None, None, f"System Error: {p} is a directory, not a file."
     return p, url, None
+
+
+def _guard_precheck(tool: str, path) -> "str | None":
+    """审批前预检只做路径守卫（被拒的调用不出审批卡）；其余报错仍留给 execute。
+
+    相对路径 = 会话工作区文件名（sessions/<sid>/assets/），预检不建目录、不解析；execute 里
+    _resolve_path 解析出绝对路径后照样过同一个守卫。"""
+    if not isinstance(path, str) or not path.strip():
+        return None
+    expanded = os.path.expanduser(path)
+    if not os.path.isabs(expanded):
+        return None
+    reason = path_guard.write_block_reason(expanded)
+    return path_guard.refusal(tool, reason) if reason else None
 
 
 def _read_text(path: str) -> str:
@@ -251,8 +271,11 @@ class EditFileTool(BaseTool):
         "required": ["path", "old_string"]
     }
 
+    def validate_arguments(self, arguments) -> "str | None":
+        return _guard_precheck(self.name, (arguments or {}).get("path"))
+
     def execute(self, path: str, old_string: str, new_string: str = "") -> str:
-        p, _url, err = _resolve_path(path, must_exist=True)
+        p, _url, err = _resolve_path(path, must_exist=True, tool=self.name)
         if err:
             return err
         old_string = str(old_string)
@@ -327,8 +350,11 @@ class WriteFileTool(BaseTool):
         "required": ["path"]
     }
 
+    def validate_arguments(self, arguments) -> "str | None":
+        return _guard_precheck(self.name, (arguments or {}).get("path"))
+
     def execute(self, path: str, content: str = "") -> str:
-        p, url, err = _resolve_path(path, must_exist=False)
+        p, url, err = _resolve_path(path, must_exist=False, tool=self.name)
         if err:
             return err
         content = str(content)

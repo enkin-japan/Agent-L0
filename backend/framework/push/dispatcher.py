@@ -33,7 +33,7 @@ _TOOL_LABELS = {
     "render_chart": "绘图", "web_search": "搜索", "file_extract": "读文件",
     "write_file": "写文件", "run_bash": "执行命令", "rag_search": "查记忆",
     "deck_export_pdf": "导出 PDF", "update_plan": "订计划", "complete_step": "步骤完成",
-    "send_email": "发邮件", "publish_page": "发布页面",
+    "send_email": "发邮件", "publish_page": "发布页面", "unpublish_page": "撤下页面",
 }
 
 _SKIP_LOG_SECONDS = 300   # 到期设备的「跳过」日志：同一设备最多每 5 分钟一行

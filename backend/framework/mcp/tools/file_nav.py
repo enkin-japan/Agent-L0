@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..base import BaseTool
+from ...utils import path_guard
 
 _LIST_CAP = 200   # list_dir 最多列出的条目数
 _FIND_CAP = 30    # find_files 最多返回的命中数
@@ -141,7 +142,29 @@ class FindFilesTool(BaseTool):
             return "System Error: Spotlight search timed out (25s); try a narrower query or folder."
         if out.returncode != 0:
             return f"System Error: mdfind failed: {out.stderr.strip() or out.returncode}"
-        if not paths:
+        def _mtime(s: str) -> float:
+            try:
+                return Path(s).stat().st_mtime
+            except OSError:
+                return 0.0
+
+        paths.sort(key=_mtime, reverse=True)
+        total, shown, unchecked = len(paths), paths[:_FIND_CAP], False
+        if search_content or matched_by == "content":
+            # 按内容命中本身就是文件内容的信号：密钥文件不进结果（utils/path_guard）。按排序逐条
+            # 判到够数为止（不判完整个列表）；判过的被拒条目也从总数里扣掉。全被滤掉时与「没有
+            # 命中」同一回执。没判到的尾部条目仍计入总数（只是个数，不是路径或内容）。
+            ok, shown, dropped = path_guard.readable_filter(), [], 0
+            for i, cand in enumerate(paths):
+                if len(shown) >= _FIND_CAP:
+                    unchecked = i < len(paths)
+                    break
+                if ok(cand):
+                    shown.append(cand)
+                else:
+                    dropped += 1
+            total -= dropped
+        if not shown:
             where = f" in {folder}" if folder else ""
             # 结果受进程 TCC 授权过滤（实证：外置卷命中被静默滤掉）——如实披露
             return (f"No files matched {query!r}{where} by file name or content. Note: results "
@@ -150,16 +173,10 @@ class FindFilesTool(BaseTool):
                     "(System Settings → Privacy & Security). Try different keywords or list_dir "
                     "a likely folder.")
 
-        def _mtime(s: str) -> float:
-            try:
-                return Path(s).stat().st_mtime
-            except OSError:
-                return 0.0
-
-        paths.sort(key=_mtime, reverse=True)
-        shown = paths[:_FIND_CAP]
         note = " — no file NAME matched; these match by file CONTENT" if matched_by == "content" else ""
-        lines = [f"{len(paths)} matches (showing {len(shown)}, newest first{note}):"]
+        # 尾部没判过的条目可能含被拒的文件：不报一个把它们算进去的确数
+        count = f"{len(shown)}+" if unchecked else str(total)
+        lines = [f"{count} matches (showing {len(shown)}, newest first{note}):"]
         for s in shown:
             try:
                 st = Path(s).stat()

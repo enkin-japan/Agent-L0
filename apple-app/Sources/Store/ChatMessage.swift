@@ -541,6 +541,7 @@ enum StepText {
         "open_path": "打开文件或链接",
         "press_keys": "按键操作",
         "publish_page": "发布页面",
+        "unpublish_page": "撤下页面",
         "rag_delete_category": "删除知识库分类",
         "rag_delete_document": "删除知识库文档",
         "rag_get_context": "读取知识库上下文",

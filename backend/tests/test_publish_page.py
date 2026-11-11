@@ -497,3 +497,303 @@ def test_read_source_refuses_non_regular_and_oversize(configured):
         f.truncate(2 * 1024 * 1024 + 1)
     assert "larger than 2 MB" in pp.read_source(str(big))[1]
     assert pp.read_source(str(configured["page"])) == (PAGE, None)
+
+
+# ── 10. unpublish_page：只删 publish_page 建的那一对 ─────────────────────────────
+
+from framework.mcp.tools.publish_page import UnpublishPageTool  # noqa: E402
+
+GONE = "already not published"
+
+
+def _tree(root):
+    """root 下全部条目（lstat，不跟软链）→ {相对路径: (类型, 大小, 权限位, 软链目标)}。"""
+    out = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        for n in dirnames + filenames:
+            p = os.path.join(dirpath, n)
+            st = os.lstat(p)
+            link = os.readlink(p) if stat.S_ISLNK(st.st_mode) else None
+            out[os.path.relpath(p, root)] = (stat.S_IFMT(st.st_mode), st.st_size,
+                                             stat.S_IMODE(st.st_mode), link)
+    return out
+
+
+@pytest.fixture()
+def published(configured):
+    """两页已发布 + root 里一个无关文件。"""
+    root = configured["root"]
+    (root / "unrelated.txt").write_bytes(b"keep me")
+    (configured["pages"] / "other.html").write_bytes(PAGE)
+    link1 = PublishPageTool().execute(path="plan.html").splitlines()[0]
+    link2 = PublishPageTool().execute(path="other.html").splitlines()[0]
+    tok1, tok2 = link1.split("/")[-2], link2.split("/")[-2]
+    return {**configured, "link1": link1, "link2": link2, "tok1": tok1, "tok2": tok2}
+
+
+def test_unpublish_removes_exactly_one_file_and_one_dir(published):
+    root = published["root"]
+    before = _tree(root)
+    tool = UnpublishPageTool()
+    assert tool.validate_arguments({"url": published["link1"]}) is None
+    out = tool.execute(url=published["link1"])
+    assert out.startswith("Unpublished") and published["link1"] in out, out
+    after = _tree(root)
+    removed = set(before) - set(after)
+    assert removed == {published["tok1"], os.path.join(published["tok1"], "plan.html")}
+    assert set(after) <= set(before) and all(after[k] == before[k] for k in after)
+    assert (root / published["tok2"] / "other.html").read_bytes() == PAGE
+    assert (root / "unrelated.txt").read_bytes() == b"keep me"
+
+
+@pytest.mark.parametrize("variant", ["trailing", "bare"])
+def test_unpublish_accepts_trailing_whitespace_and_bare_form(published, variant):
+    tok = published["tok1"]
+    url = published["link1"] + " \n" if variant == "trailing" else f"{tok}/plan.html"
+    assert UnpublishPageTool().validate_arguments({"url": url}) is None
+    assert UnpublishPageTool().execute(url=url).startswith("Unpublished")
+    assert not (published["root"] / tok).exists()
+
+
+def _bad_urls(p):
+    tok, link = p["tok1"], p["link1"]
+    return {
+        f"https://other.example.com/{tok}/plan.html": "not on the configured publish site",
+        f"http://pages.example.com/{tok}/plan.html": "not on the configured publish site",
+        f"https://pages.example.com.evil.example/{tok}/plan.html": "not on the configured",
+        f"//pages.example.com/{tok}/plan.html": "not on the configured",
+        f"{BASE_URL}/{tok[:-1]}/plan.html": "page folder part",
+        f"{BASE_URL}/{tok}X/plan.html": "page folder part",
+        f"{BASE_URL}/{tok}/../plan.html": "no %, .. or",
+        f"{BASE_URL}/{tok}/%2e%2e": "no %, .. or",
+        f"{BASE_URL}/{tok}\\plan.html": "no %, .. or",
+        f"{BASE_URL}/{tok}/sub/plan.html": "exactly as publish_page returned",
+        f"{BASE_URL}/{tok}/plan.html/": "exactly as publish_page returned",
+        f"{BASE_URL}/{tok}/plan.html?x=1": "file name part",
+        f"{BASE_URL}/{tok}/plan.txt": "file name part",
+        f"{BASE_URL}/{tok}": "exactly as publish_page returned",
+        f"{BASE_URL}/{tok}/plan .html": "spaces or control",
+        f"{BASE_URL}/{tok}/../{p['tok2']}/other.html": "no %, .. or",
+        f"/{tok}/plan.html": "not on the configured",
+        link.upper(): "not on the configured",
+        "": "must be a link",
+    }
+
+
+def test_unpublish_parse_refusals_touch_nothing(published):
+    root = published["root"]
+    before = _tree(root)
+    tool = UnpublishPageTool()
+    for url, needle in _bad_urls(published).items():
+        err = tool.validate_arguments({"url": url})
+        assert err and err.startswith("System Error") and needle in err, (url, err)
+        assert "nothing was removed" in err
+        assert tool.execute(url=url).startswith("System Error"), url
+    assert tool.execute(url=None).startswith("System Error")
+    assert tool.execute(url=5).startswith("System Error")
+    assert _tree(root) == before
+
+
+def test_unpublish_refuses_symlinked_token_dir(published, tmp_path):
+    root = published["root"]
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "plan.html").write_bytes(PAGE)
+    tok = "L" * 32
+    os.symlink(elsewhere, root / tok)
+    before, outside = _tree(root), _tree(elsewhere)
+    out = UnpublishPageTool().execute(url=f"{BASE_URL}/{tok}/plan.html")
+    assert out.startswith("System Error") and "nothing was removed" in out
+    assert _tree(root) == before and _tree(elsewhere) == outside
+
+
+def test_unpublish_refuses_symlinked_token_dir_whose_target_has_the_same_name(published, tmp_path):
+    """The spelling check alone does not stop this one: the link's target is a folder with the
+    very same name, so its true path ends in the token too. Only O_NOFOLLOW refuses it."""
+    root = published["root"]
+    tok = "N" * 32
+    target = tmp_path / "elsewhere" / tok
+    target.mkdir(parents=True)
+    (target / "plan.html").write_bytes(PAGE)
+    os.symlink(target, root / tok)
+    before, outside = _tree(root), _tree(tmp_path / "elsewhere")
+    out = UnpublishPageTool().execute(url=f"{BASE_URL}/{tok}/plan.html")
+    assert out.startswith("System Error") and "nothing was removed" in out
+    assert _tree(root) == before and _tree(tmp_path / "elsewhere") == outside
+    assert (target / "plan.html").read_bytes() == PAGE
+
+
+def test_unpublish_refuses_symlinked_file(published, tmp_path):
+    root = published["root"]
+    outside_file = tmp_path / "victim.html"
+    outside_file.write_bytes(b"<p>not mine</p>")
+    tok = "S" * 32
+    (root / tok).mkdir()
+    os.symlink(outside_file, root / tok / "plan.html")
+    before = _tree(root)
+    out = UnpublishPageTool().execute(url=f"{BASE_URL}/{tok}/plan.html")
+    assert out.startswith("System Error") and "regular file" in out
+    assert _tree(root) == before and outside_file.read_bytes() == b"<p>not mine</p>"
+
+
+@pytest.mark.parametrize("extra", [".DS_Store", "second.html"])
+def test_unpublish_refuses_folder_with_extra_entries(published, extra):
+    root, tok = published["root"], published["tok1"]
+    (root / tok / extra).write_bytes(b"x")
+    before = _tree(root)
+    out = UnpublishPageTool().execute(url=published["link1"])
+    assert out.startswith("System Error") and "by hand" in out and tok in out
+    assert _tree(root) == before
+
+
+def test_unpublish_refuses_non_directory_token_and_non_file_page(published):
+    root = published["root"]
+    tok_file = "F" * 32
+    (root / tok_file).write_bytes(b"not a folder")
+    tok_dir = "D" * 32
+    (root / tok_dir / "plan.html").mkdir(parents=True)
+    before = _tree(root)
+    for tok in (tok_file, tok_dir):
+        out = UnpublishPageTool().execute(url=f"{BASE_URL}/{tok}/plan.html")
+        assert out.startswith("System Error") and "nothing was removed" in out, out
+    assert _tree(root) == before
+
+
+def test_unpublish_is_idempotent(published):
+    tool = UnpublishPageTool()
+    assert tool.execute(url=published["link1"]).startswith("Unpublished")
+    before = _tree(published["root"])
+    again = tool.execute(url=published["link1"])
+    assert GONE in again and not again.startswith("System Error")
+    never = tool.execute(url=f"{BASE_URL}/{'N' * 32}/plan.html")
+    assert GONE in never and not never.startswith("System Error")
+    assert _tree(published["root"]) == before
+
+
+def test_unpublish_reports_leftover_empty_folder(published, monkeypatch):
+    root, tok = published["root"], published["tok1"]
+    real_rmdir = os.rmdir
+
+    def failing_rmdir(path, *a, **kw):
+        raise PermissionError(13, "denied")
+
+    monkeypatch.setattr(pp.os, "rmdir", failing_rmdir)
+    out = UnpublishPageTool().execute(url=published["link1"])
+    assert not out.startswith("System Error") and "offline" in out and "empty folder" in out
+    assert (root / tok).is_dir() and os.listdir(root / tok) == []
+    monkeypatch.setattr(pp.os, "rmdir", real_rmdir)
+    # 下一次调用：页面已不在，顺手收掉空目录
+    assert GONE in UnpublishPageTool().execute(url=published["link1"])
+    assert not (root / tok).exists()
+
+
+def test_unpublish_unconfigured_refuses(env):
+    tool = UnpublishPageTool()
+    assert tool.is_available() is False
+    err = tool.validate_arguments({"url": f"{BASE_URL}/{'A' * 32}/plan.html"})
+    assert err and "not set up" in err
+    assert tool.execute(url=f"{BASE_URL}/{'A' * 32}/plan.html").startswith("System Error")
+
+
+def test_unpublish_missing_root_is_refused(env):
+    missing = env["tmp"] / "nowhere"
+    publish_settings.update({"root_dir": str(missing), "base_url": BASE_URL})
+    assert UnpublishPageTool().is_available() is True
+    out = UnpublishPageTool().execute(url=f"{BASE_URL}/{'A' * 32}/plan.html")
+    assert out.startswith("System Error") and "publish folder" in out and not missing.exists()
+
+
+def test_unpublish_unknown_arguments_refused(published):
+    before = _tree(published["root"])
+    out = UnpublishPageTool().execute(url=published["link1"], force=True)
+    assert out.startswith("System Error") and "unknown argument" in out
+    assert _tree(published["root"]) == before
+
+
+def test_unpublish_preview_rows(published):
+    rows = UnpublishPageTool().approval_preview({"url": published["link1"]})
+    assert rows == [{"key": "file", "value": "plan.html"},
+                    {"key": "site", "value": "pages.example.com"}]
+    bad = UnpublishPageTool().approval_preview({"url": "https://other.example.com/x/y.html"})
+    assert bad[0]["key"] == "file" and "invalid" in bad[0]["value"]
+    assert bad[1] == {"key": "site", "value": "pages.example.com"}
+
+
+def test_unpublish_class_flags():
+    t = UnpublishPageTool
+    assert (t.requires_approval, t.approval_pinned, t.approval_card_only) == (True, False, False)
+    assert (t.is_read_only, t.is_concurrency_safe, t.timeout_seconds, t.effect) == \
+        (False, False, 30, "write")
+    assert t.parameters["required"] == ["url"] and list(t.parameters["properties"]) == ["url"]
+
+
+@pytest.mark.parametrize("policy, expected", [
+    (approval_policy.DEFAULT, True),
+    (ApprovalPolicy(write="ask"), True),
+    (ApprovalPolicy(write="auto"), False),
+    (ApprovalPolicy(read="ask", write="auto"), False),
+])
+def test_unpublish_follows_the_write_policy_and_is_not_pinned(tmp_path, policy, expected):
+    registry = MCPRegistry(tmp_path / "no-tools")
+    registry.register(UnpublishPageTool())
+    url = f"{BASE_URL}/{'A' * 32}/plan.html"
+    assert registry.approval_required("unpublish_page", {"url": url}, policy) is expected
+
+
+def test_unpublish_is_not_a_delivery_tool():
+    """撤下是删除，不是把模型写的内容交付出去（与 trash_file / move_file 同侧）。"""
+    from framework.core.retrieval_evidence import DELIVERY_TOOLS
+    assert "unpublish_page" not in DELIVERY_TOOLS and "publish_page" in DELIVERY_TOOLS
+
+
+def _case_insensitive(path):
+    return os.path.exists(str(path).swapcase()) if str(path).swapcase() != str(path) else False
+
+
+def test_unpublish_name_differing_only_in_case_is_refused(published):
+    root, tok = published["root"], published["tok1"]
+    before = _tree(root)
+    out = UnpublishPageTool().execute(url=f"{BASE_URL}/{tok}/PLAN.html")
+    assert out.startswith("System Error") and "by hand" in out and GONE not in out
+    assert _tree(root) == before
+
+
+def test_unpublish_token_differing_only_in_case_removes_nothing(published):
+    root, tok = published["root"], published["tok1"]
+    variant = tok.swapcase()
+    if variant == tok or not _case_insensitive(root / tok):
+        pytest.skip("needs a case-insensitive volume and a token with letters")
+    before = _tree(root)
+    out = UnpublishPageTool().execute(url=f"{BASE_URL}/{variant}/plan.html")
+    assert out.startswith("System Error") and "letter case" in out
+    assert _tree(root) == before
+
+
+def test_unpublish_works_through_directory_descriptors(published, monkeypatch):
+    """lstat / 路径式 unlink 不再出现：删除只经目录描述符（换成软链的窗口不存在）。"""
+    tok, seen = published["tok1"], []
+    real_lstat, real_unlink = os.lstat, os.unlink
+
+    def spy(real):
+        def wrapped(path, *a, **kw):
+            if tok in str(path):               # 随机目录及其下的文件
+                seen.append(path)
+            return real(path, *a, **kw)
+        return wrapped
+
+    monkeypatch.setattr(pp.os, "lstat", spy(real_lstat))
+    monkeypatch.setattr(pp.os, "unlink", spy(real_unlink))
+    out = UnpublishPageTool().execute(url=published["link1"])
+    monkeypatch.setattr(pp.os, "lstat", real_lstat)
+    monkeypatch.setattr(pp.os, "unlink", real_unlink)
+    assert out.startswith("Unpublished") and seen == [], (out, seen)
+    assert not (published["root"] / published["tok1"]).exists()
+
+
+def test_unpublish_without_f_getpath_refuses_and_removes_nothing(published, monkeypatch):
+    """非 macOS 没有 fcntl.F_GETPATH：核不了磁盘上的真名就不删（fail closed）。"""
+    monkeypatch.delattr(pp.fcntl, "F_GETPATH")
+    before = _tree(published["root"])
+    out = UnpublishPageTool().execute(url=published["link1"])
+    assert out.startswith("System Error") and "by hand" in out
+    assert _tree(published["root"]) == before

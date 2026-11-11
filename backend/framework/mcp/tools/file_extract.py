@@ -14,6 +14,7 @@ from typing import Optional
 
 from ..base import BaseTool
 from ...core.spill import resolve_spill_ref
+from ...utils import path_guard
 from ...ingestion.parsers import asr, pdf, document, text as textparser
 # 扩展名口径与摄入层共享单一真相（防两份拷贝漂移，S.7）
 from ...ingestion.router import LEGACY_DOC_EXTS, LEGACY_TEXTUTIL_EXTS, OFFICE_EXTS
@@ -53,9 +54,18 @@ class FileExtractTool(BaseTool):
         "required": ["path"],
     }
 
+    def validate_arguments(self, arguments) -> "str | None":
+        """密钥 / 数据根密钥目录里的文件不读（utils/path_guard）；execute 照样再查一遍。"""
+        reason = path_guard.read_block_reason((arguments or {}).get("path"))
+        return path_guard.refusal(self.name, reason) if reason else None
+
     def execute(self, path: str, page: Optional[str] = None,
                 start: Optional[float] = None, end: Optional[float] = None,
                 max_chars: int = 12000) -> str:
+        # 路径守卫在任何 exists/open 分支之前（不假设预检跑过）
+        reason = path_guard.read_block_reason(path)
+        if reason:
+            return path_guard.refusal(self.name, reason)
         # expanduser 与 file_nav/file_edit/desktop 同纪律：模型会把 list_dir 参数里的
         # ~ 原样带过来（实机事故：list_dir 成功 → file_extract 同路径 not found →
         # 模型退化 cat 二进制死路）。路径处理必须全工具面均匀。
@@ -67,6 +77,10 @@ class FileExtractTool(BaseTool):
             resolved = resolve_spill_ref(runtime.get_current_session(), path)
             if resolved is None:
                 return f"System Error: file not found: {path}"
+            # 纵深防御：resolve_spill_ref 已把目标限死在本会话 spill 目录里，这一查正常走不到
+            reason = path_guard.read_block_reason(str(resolved))
+            if reason:
+                return path_guard.refusal(self.name, reason)
             p = resolved
         suf = p.suffix.lower()
 

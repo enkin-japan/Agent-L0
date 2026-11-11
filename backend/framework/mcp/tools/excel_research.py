@@ -23,6 +23,7 @@ import concurrent.futures
 from pathlib import Path
 
 from ..base import BaseTool
+from ...utils import path_guard
 
 # 配置统一在仓库根 config.yaml（excel_research 段），寻址走 config_loader
 from ...utils.config_loader import load_section
@@ -96,8 +97,17 @@ class ExcelResearchTool(BaseTool):
                   "视觉回读降级，其余门禁不受影响。")
         return True
 
+    def validate_arguments(self, arguments) -> "str | None":
+        """输入工作簿不得是密钥文件（utils/path_guard）；execute 照样再查一遍。"""
+        reason = path_guard.read_block_reason((arguments or {}).get("file_path"))
+        return path_guard.refusal(self.name, reason) if reason else None
+
     def execute(self, task: str, file_path: str = None) -> str:
         from ...agents import runtime
+
+        reason = path_guard.read_block_reason(file_path)
+        if reason:
+            return path_guard.refusal(self.name, reason)
         from ...agents.excel_sandbox import run_excel_task
 
         if not runtime.is_ready():

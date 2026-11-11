@@ -208,6 +208,41 @@ def _secret_path_hit(path: str) -> bool:
     return False
 
 
+def _secret_path_matches(path: str, literal: bool = False) -> "tuple[str, ...]":
+    """与 _secret_path_hit 同一组规则，但返回全部命中规则的标签（空元组 = 未命中）。
+
+    对任何输入 bool(结果) == _secret_path_hit(path)（tests/test_path_guard.py 钉住）；
+    _secret_path_hit 本身不经过这里、行为不变。utils/path_guard 据标签区分「哪条规则命中」
+    （Keynote 的 .key、只在已知根下才算数的通用目录名）。标签：name:pattern / name:basename /
+    name:prefix / name:suffix:<后缀> / segment:<段> / segment:backend/auth / path:pattern。
+    literal=True：path 是真实文件路径，`[ ] * ?` 只是字符——不走通配分支，按字面名字判
+    （path_guard 用；默认 False 与 _secret_path_hit 等价）。"""
+    p = path.lower()
+    segs = [s for s in p.split("/") if s not in ("", ".")]
+    if not segs:
+        return ()
+    tags = []
+    name = segs[-1]
+    if not literal and any(c in _PATTERN_CHARS for c in name):
+        if any(fnmatch.fnmatchcase(s, name) for s in _SECRET_NAME_SAMPLES):
+            tags.append("name:pattern")
+    else:
+        if name in _SECRET_BASENAMES:
+            tags.append("name:basename")
+        if name.startswith(_SECRET_BASENAME_PREFIXES):
+            tags.append("name:prefix")
+        tags.extend("name:suffix:" + suf for suf in _SECRET_SUFFIXES if name.endswith(suf))
+    for i, seg in enumerate(segs):
+        if seg in _SECRET_DIR_SEGMENTS:
+            tags.append("segment:" + seg)
+        elif seg == "auth" and i > 0 and segs[i - 1] == "backend":
+            tags.append("segment:backend/auth")
+    if not literal and "/" in p and any(c in _PATTERN_CHARS for c in p):
+        if any(fnmatch.fnmatchcase(s, p) for s in _SECRET_PATH_SAMPLES):
+            tags.append("path:pattern")
+    return tuple(tags)
+
+
 def _secret_token_hit(token: str, cwd: str = "") -> bool:
     """词元层规则：不分命令。`--file=.env`、`-f.env` 这类把路径粘在选项上的形态也拆出来看。
 

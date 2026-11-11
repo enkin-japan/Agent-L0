@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ..base import BaseTool
 from .desktop import _darwin_with
+from ...utils import path_guard
 
 
 def _resolve_dest(src: Path, destination: str) -> "tuple[Path, str | None]":
@@ -20,12 +21,24 @@ def _resolve_dest(src: Path, destination: str) -> "tuple[Path, str | None]":
     dst = Path(str(destination)).expanduser()
     if dst.is_dir():
         dst = dst / src.name
+    # 路径守卫：最终落点不得是密钥 / app 控制文件（含挪入目录后拼出的全名）
+    reason = path_guard.write_block_reason(str(dst))
+    if reason:
+        return dst, reason
     if dst.exists():
         return dst, (f"destination already exists: {dst} — refusing to overwrite. "
                      "Pick another name, or trash/move the existing file first.")
     if not dst.parent.is_dir():
         return dst, f"destination folder does not exist: {dst.parent}"
     return dst, None
+
+
+def _source_block(tool: str, source) -> "str | None":
+    """源路径守卫（在存在性检查之前）：copy 把源复制到能读的地方 = 读，按 read 判；move 让
+    源从原处消失 = 写，按 write 判。两者都 recursive：整棵目录里含受保护位置也拒。"""
+    check = path_guard.read_block_reason if tool == "copy_file" else path_guard.write_block_reason
+    reason = check(source, recursive=True)
+    return path_guard.refusal(tool, reason) if reason else None
 
 
 class MoveFileTool(BaseTool):
@@ -49,6 +62,9 @@ class MoveFileTool(BaseTool):
     }
 
     def validate_arguments(self, arguments) -> "str | None":
+        reason = _source_block(self.name, arguments.get("source"))
+        if reason:
+            return reason
         src = Path(str(arguments.get("source", ""))).expanduser()
         if not str(arguments.get("source", "")).strip() or not src.exists():
             return f"Invalid arguments: source not found: {arguments.get('source')!r}."
@@ -56,6 +72,9 @@ class MoveFileTool(BaseTool):
         return f"Invalid arguments: {err}" if err else None
 
     def execute(self, source: str, destination: str) -> str:
+        reason = _source_block(self.name, source)
+        if reason:
+            return reason
         src = Path(str(source)).expanduser()
         if not src.exists():
             return f"System Error: source not found: {source}"
@@ -86,9 +105,12 @@ class CopyFileTool(BaseTool):
         "required": ["source", "destination"],
     }
 
-    validate_arguments = MoveFileTool.validate_arguments
+    validate_arguments = MoveFileTool.validate_arguments     # 源的判定按 self.name 分派
 
     def execute(self, source: str, destination: str) -> str:
+        reason = _source_block(self.name, source)
+        if reason:
+            return reason
         src = Path(str(source)).expanduser()
         if not src.exists():
             return f"System Error: source not found: {source}"
@@ -96,7 +118,9 @@ class CopyFileTool(BaseTool):
         if err:
             return f"System Error: {err}"
         if src.is_dir():
-            shutil.copytree(str(src), str(dst))
+            # symlinks=True：目录里的软链原样复制为软链，不把链接目标（可能是密钥文件）
+            # 的内容解引用拷到能读的地方
+            shutil.copytree(str(src), str(dst), symlinks=True)
         else:
             shutil.copy2(str(src), str(dst))
         return f"Copied {src} → {dst}"
@@ -145,12 +169,18 @@ class TrashFileTool(BaseTool):
         return _darwin_with("osascript")
 
     def validate_arguments(self, arguments) -> "str | None":
+        reason = path_guard.write_block_reason(arguments.get("path"), recursive=True)
+        if reason:
+            return path_guard.refusal(self.name, reason)
         p = Path(str(arguments.get("path", ""))).expanduser()
         if not str(arguments.get("path", "")).strip() or not p.exists():
             return f"Invalid arguments: path not found: {arguments.get('path')!r}."
         return None
 
     def execute(self, path: str) -> str:
+        reason = path_guard.write_block_reason(path, recursive=True)
+        if reason:
+            return path_guard.refusal(self.name, reason)
         p = Path(str(path)).expanduser()
         if not p.exists():
             return f"System Error: path not found: {path}"

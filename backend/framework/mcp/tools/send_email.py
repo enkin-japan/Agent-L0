@@ -11,6 +11,8 @@ requires_approval + approval_pinned 按类钉死——写档 "auto" 不放行，
 
 收件人白名单：`to` 只能解析到设置里登记的唯一一个联系人（名字或地址）；未登记的地址
 即使语法合法也一律拒发——模型（以及被注入的网页 / 文件内容）无法把邮件发给任意地址。
+文件工具拒写名单文件 mail_settings.json（utils/path_guard）；write=auto 下 run_applescript 不钉死、
+可免卡读改它，改 shell 启动文件是另一条已知路线——两者挂 DEFERRED §12，等三档审批重设计。
 解析、实参校验在 validate_arguments（审批前，失败不出卡）、approval_preview 与 execute
 三处走**同一个**函数；execute 绝不假设预检跑过，自己从头再查一遍。
 
