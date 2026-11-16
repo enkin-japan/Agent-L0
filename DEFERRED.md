@@ -401,8 +401,17 @@ external 态用户真的需要「接管重启」时上 3；再出现「崩溃自
   `benchmarks/data/context-knee-20261109-d48b/ANALYSIS.md`。
 
 **收拾现场**
-- 已合入的分支 `feat/send-email`、`.claude/worktrees/` 下 7 个旧 worktree（其中的 `run_colab.sh` 不带
-  `--no-retry`，用的是各自的旧脚本）待清；清理只 unlink 软链、不 `rm -r`。
+- ~~已合入的分支 `feat/send-email`、`.claude/worktrees/` 下 7 个旧 worktree 待清~~ —— 2026-11-16 已清：
+  7 个 worktree 与对应分支、`feat/send-email` 全部移除（分支均无 main 以外的提交；5 个 `agent-*`
+  里未提交的改动经逐行比对已在 main，余约 45 行是被 main 改写掉的旧写法）。同日一并删除：配置里
+  已无引用的四套模型权重与 MTP-8bit（约 77G，可重新下载）、`apple-app/releases/old_updates/`
+  （70–78 版安装包与增量包；70–73 版此后本地与 GitHub 都不再有）、`apple-app/build/dd-check*`、
+  `build/runtime.zip`、三个解释器已失效的虚拟环境（`rag/.venv`、`backend/.venv-mlxsrc`、
+  `searxng/.venv`——要用 rag 开发栈须先 `./devctl.sh setup`）。仓库 142G → 56G。
+  内置盘：本 app 的 Xcode DerivedData（864M）已删；「iPhone 17」模拟器数据已抹（3.1G → 24K）、
+  失效设备「iPhone Duo」已删。**没动的**：iOS 27.0 模拟器运行时（7.5G——仓库不依赖模拟器，但
+  有的 Xcode 版本缺运行时会让 iOS 真机构建在资源目录那步失败，未在本机验证）、SwiftPM 缓存
+  （1.6G，本项目只用其中约 115M，其余属别的项目）。
 - `docs/plans/demo-20261111/` 的展示剧本与彩排页面是否留在仓库，待定。
 
 **审批三级化定稿前仍然敞着的口子**（build 79 起既有；复审 X-a）

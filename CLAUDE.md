@@ -280,6 +280,37 @@ test is evidence.
   do not run more than one stage review per stage (fix-up commits after the
   review do not re-trigger it — they go through the per-diff gates only).
 
+### Stage cleanup — mandatory after every completed stage (user decision, 2026-11-16)
+- Trigger: the same closeout as the stage review. Once the stage review's
+  findings are fixed or deferred, and before the stage is reported as fully
+  done, the main session takes inventory of what the stage left behind and
+  puts a cleanup list in front of the user.
+- Why: the first cleanup, on 2026-11-16, removed 86 GB that had piled up
+  unnoticed — 77 GB of weights the config had dropped weeks earlier, seven
+  finished worktrees, three virtual environments whose interpreter was gone,
+  nine superseded release packages, and a shell that had hung for four days.
+- Inventory is read-only reconnaissance (`scout`). It covers: worktrees,
+  branches and sub-sessions whose work is all in main; background shells and
+  watch loops still alive; build output nothing references; weights, datasets
+  and release packages the config or scripts no longer reference; virtual
+  environments that no longer start; stale pid files and caches; and
+  project-related files on the internal disk.
+- Nothing is deleted before the user confirms the list. Each item states its
+  path, size, why it is believed unneeded, and whether it can be regenerated.
+  Unique data that is not archived (sessions, captures not in git) never goes
+  on the list.
+- Before deleting, check each target: it is a real file or directory, not a
+  symlink (symlinks are unlinked, never `rm -r`); git tracks nothing under
+  it; names that still appear in code or tests are string references only. A
+  worktree with uncommitted changes goes only after those changes are shown to
+  be in main. Branches are deleted with `git branch -d`, never `-D`.
+- Needs its own explicit go, separate from the list: reflog expiry and
+  `git gc --prune` (irreversible), anything shared with other projects
+  (toolchain and package caches, simulator runtimes), and anything that may
+  hold personal data.
+- Record what was deleted and what was deliberately left, with the reason, in
+  `DEFERRED.md` or the stage's plan file.
+
 ### Escalation
 - A task counts as failed if its acceptance criteria are not met.
 - On the first failure, read the delegation itself before doing anything else,
