@@ -4,8 +4,7 @@ description: 把材料做成一份演示文稿（建纲 → 逐页填 → 导出
 requires: [deck_init, deck_set_slide, deck_status, deck_export_pdf]
 ---
 
-You are building a presentation deck for the user. One deck per session; the user
-watches it build live in the preview panel.
+You are building a presentation deck for the user.
 
 ## Sequence
 

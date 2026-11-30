@@ -129,6 +129,7 @@ class SendEmailTool(BaseTool):
         "Send a plain-text email (メール / 邮件) to one contact registered in the app's mail "
         "settings; any other address is refused. No attachments: to share a page, publish it "
         "with publish_page and put the link in the body. The user approves every send."
+        " Use this, not AppleScript or the Mail app, whenever asked to email someone."
     )
     parameters = {
         "properties": {
@@ -199,8 +200,9 @@ class SendEmailTool(BaseTool):
     def _send(self, plan: Dict[str, Any], msg: EmailMessage, started: float) -> str:
         settings, contact = plan["settings"], plan["contact"]
         sender = mail_settings.sender(settings)
-        auth_hint = ("System Error: email NOT sent — the mail server rejected the login. Ask the "
-                     "user to check the username and app password in the app's mail settings.")
+        auth_hint = ("System Error: email NOT sent — the mail server rejected the login. Tell the "
+                     "user to check the username and app password in the app's mail settings, "
+                     "and do NOT call send_email again until the user says the settings are fixed.")
         smtp = None
         try:
             smtp = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=SMTP_TIMEOUT,
@@ -249,7 +251,9 @@ class SendEmailTool(BaseTool):
         except Exception:
             self._close(smtp)      # 已交付后的 QUIT 失败不影响结果
         print("[SendEmail] sent")
-        return f"Email sent to {_recipient(contact)}, subject {plan['subject']!r}. Do not send it again."
+        return (f"Email accepted by the mail server for {_recipient(contact)}, subject "
+                f"{plan['subject']!r}. This confirms acceptance, not delivery to the inbox. "
+                "Do not send it again.")
 
     @staticmethod
     def _close(smtp) -> None:

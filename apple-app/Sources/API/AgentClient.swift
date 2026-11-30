@@ -869,7 +869,7 @@ final class AgentClient {
             "DELETE", "/api/v1/search-providers/\(Self.pathSegment(id))", timeout: 15))
     }
 
-    /// 用该条目真实发一次常青查询（消耗一次额度）；搜索 API 超时 15 s 量级，留足余量。
+    /// 用该条目真实发一次常青查询（消耗一次额度）；后端对搜索 API 的单次请求超时为 8 s，留足余量。
     func testSearchProvider(id: String) async throws -> SearchProviderTestResult {
         try await send(try request("POST", "/api/v1/search-providers/\(Self.pathSegment(id))/test",
                                    timeout: 45))

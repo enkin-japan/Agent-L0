@@ -281,9 +281,15 @@ def _parse(raw: Any) -> List[Dict[str, Any]]:
     return out
 
 
-def load_providers() -> List[Dict[str, Any]]:
-    """当前提供方列表（副本）。绝不抛。按 (mtime, 大小, inode) 判断是否重读——
-    设置页的改动下一次搜索即生效，不重启。"""
+def load_providers(*, strict: bool = False) -> List[Dict[str, Any]]:
+    """当前提供方列表（副本）。按 (mtime, 大小, inode) 判断是否重读——
+    设置页的改动下一次搜索即生效，不重启。
+    只有「读到了、解析不过」的文件才记 corrupt（下次落盘前备份成 .corrupt）；stat / 读本身
+    出 OSError（可能是瞬时的）只告警一次、不记 corrupt、不缓存（下次重试）——否则一次读失败
+    就会让下一次落盘把一份健康文件改名成 .corrupt（build 85 阶段复审 m3）。
+    读方（缺省，宽松）：绝不抛，读失败本次按空列表。
+    写方（strict=True，只给 add / patch / delete 用）：读失败（文件不存在除外）原样抛 OSError——
+    拿空列表去落盘会把其余条目覆盖掉；路由把 OSError 译成 503 search_providers_save_failed。"""
     path = store_path()
     with _STORE_LOCK:
         try:
@@ -293,12 +299,26 @@ def load_providers() -> List[Dict[str, Any]]:
             return []
         except OSError as e:
             _warn_once(path, "stat", type(e).__name__)
+            _cache.update(key=None, providers=[], corrupt=False)
+            if strict:
+                raise
             return []
         key = (str(path), st.st_mtime_ns, st.st_size, st.st_ino)
         if _cache["key"] != key:
+            try:
+                data = path.read_bytes()
+            except FileNotFoundError:                  # stat 之后被删：与「不存在」同口径
+                _cache.update(key=None, providers=[], corrupt=False)
+                return []
+            except OSError as e:
+                _warn_once(path, "read", type(e).__name__)
+                _cache.update(key=None, providers=[], corrupt=False)
+                if strict:
+                    raise
+                return []
             corrupt = False
             try:
-                providers = _parse(json.loads(path.read_text(encoding="utf-8")))
+                providers = _parse(json.loads(data.decode("utf-8")))
             except Exception as e:
                 _warn_once(path, key[1:], type(e).__name__)
                 providers, corrupt = [], True
@@ -387,7 +407,7 @@ def add_provider(ptype: Any, label: Any, secret: Any) -> Dict[str, Any]:
     secret = _check_secret(secret)
     factory = _factory()
     with _STORE_LOCK:
-        providers = load_providers()
+        providers = load_providers(strict=True)
         taken = {p["id"] for p in providers}
         pid = f"{ptype}-{secrets.token_hex(3)}"
         while pid in taken:
@@ -398,7 +418,7 @@ def add_provider(ptype: Any, label: Any, secret: Any) -> Dict[str, Any]:
         try:
             _save(providers + [entry])
         except BaseException:
-            factory.write_secret(env, "")
+            factory.delete_secret(env)
             raise
     forget(pid)
     return public_view(entry)
@@ -410,7 +430,7 @@ def patch_provider(provider_id: str, changes: Dict[str, Any]) -> Dict[str, Any]:
     if unknown:
         raise ValueError(f"unknown field(s): {unknown}")
     with _STORE_LOCK:
-        providers = load_providers()
+        providers = load_providers(strict=True)
         entry = next((p for p in providers if p["id"] == provider_id), None)
         if entry is None:
             raise KeyError(provider_id)
@@ -436,15 +456,15 @@ def patch_provider(provider_id: str, changes: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def delete_provider(provider_id: str) -> bool:
-    """删除一条：密钥清空（api_tool_factory 没有删除函数，写空串 = 无）、列表去掉、冷却清掉。"""
+    """删除一条：密钥行删掉（delete_secret，不留空值行）、列表去掉、冷却清掉。"""
     with _STORE_LOCK:
-        providers = load_providers()
+        providers = load_providers(strict=True)
         rest = [p for p in providers if p["id"] != provider_id]
         if len(rest) == len(providers):
             return False
         # 先清钥、再落列表：落盘失败时条目还在且 has_secret=False（界面看得到、可重试），
         # 绝不留下「条目没了、钥还在文件里」；清钥失败则什么都没动。
-        _factory().write_secret(env_name_for(provider_id), "")
+        _factory().delete_secret(env_name_for(provider_id))
         _save(rest)
     forget(provider_id)
     return True

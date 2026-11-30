@@ -25,7 +25,13 @@ let nativeOfflineCacheRoot = FileManager.default.temporaryDirectory.appendingPat
 }
 @MainActor final class PushManager {
     enum Kind { case scheduleStart, approvalAutodenied, approval(tools: [String]), result(status: String) }
-    func postLocal(kind: Kind, sessionId: String, turnId: String, sessionTitle: String, fullBody: String? = nil, cardOnly: Bool = false) { fatalError("notifications forbidden") }
+    /// Notifications stay forbidden: only a case that asserts what the store hands to the
+    /// notification exit installs a recorder (approval notify-card-only); without one, any post traps.
+    var recorder: ((Kind, String, Bool) -> Void)?
+    func postLocal(kind: Kind, sessionId: String, turnId: String, sessionTitle: String, fullBody: String? = nil, cardOnly: Bool = false) {
+        guard let recorder else { fatalError("notifications forbidden") }
+        recorder(kind, sessionId, cardOnly)
+    }
 }
 final class LocationProvider {
     static let shared = LocationProvider()

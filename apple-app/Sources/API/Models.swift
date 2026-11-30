@@ -54,6 +54,27 @@ struct CitationItem {
     }
 }
 
+/// 助手消息 `notice` 的一项（build 87 S7）：护栏终止说明 / 检索附注的稳定代号与扁平参数。
+/// 后端 `content` 照旧是中文全文；app 认识列表里每个代号且参数齐全时按界面语言重渲染
+/// （StepText.notice），否则显示 `content`。args 缺省视为空表。
+struct MessageNotice: Codable {
+    let code: String
+    let args: [String: JSONValue]
+
+    enum CodingKeys: String, CodingKey { case code, args }
+
+    init(code: String, args: [String: JSONValue] = [:]) {
+        self.code = code
+        self.args = args
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = try c.decode(String.self, forKey: .code)
+        args = try c.decodeIfPresent([String: JSONValue].self, forKey: .args) ?? [:]
+    }
+}
+
 /// 轮次里的一条消息（assistant / tool / system）。role 之外的字段按需出现。
 struct ResponseMessage: Codable {
     let role: String
@@ -61,9 +82,12 @@ struct ResponseMessage: Codable {
     let thoughts: String?
     let toolCalls: [ToolCallInfo]?
     let toolResponses: [ToolResponseItem]?
+    /// build 87 S7：护栏终止说明的代号列表；旧后端 / 普通消息没有。形状不对整体视为缺席
+    /// （回退显示 content），不连累同一条消息的其它字段。
+    let notice: [MessageNotice]?
 
     enum CodingKeys: String, CodingKey {
-        case role, content, thoughts
+        case role, content, thoughts, notice
         case toolCalls = "tool_calls"
         case toolResponses = "tool_responses"
     }
@@ -75,6 +99,7 @@ struct ResponseMessage: Codable {
         thoughts = try? c.decodeIfPresent(String.self, forKey: .thoughts)
         toolCalls = try? c.decodeIfPresent([ToolCallInfo].self, forKey: .toolCalls)
         toolResponses = try? c.decodeIfPresent([ToolResponseItem].self, forKey: .toolResponses)
+        notice = try? c.decodeIfPresent([MessageNotice].self, forKey: .notice)
     }
 }
 

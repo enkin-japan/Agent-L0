@@ -81,6 +81,51 @@ import Foundation
             check(ApprovalArguments.displayValue(.null) == "null", "null argument remains visible")
             print("PASS "+mode);exit(0)
         }
+        if mode=="notify-card-only" {
+            // AgentStore → notification exit through the real global feed: a batch with a
+            // card-only call is handed over with cardOnly=true (PushManager then attaches no
+            // allow/deny category), any other batch with cardOnly=false. Only the system
+            // notification centre is replaced, by the stub's recorder.
+            var posted:[(session:String,tools:[String],cardOnly:Bool)]=[]
+            let push=PushManager()
+            push.recorder={kind,session,cardOnly in
+                if case .approval(let tools)=kind {posted.append((session,tools,cardOnly))}
+                else {check(false,"only approval notifications are expected")}
+            }
+            RecoveryTransport.handler={t in
+                if t.request.url!.path=="/api/v1/events" {RecoveryTransport.hold(t);t.deliver(Data())}
+                else if t.request.url!.path.hasSuffix("/approval") {t.respond(["status":false,"reason":"card_confirmation_required"],status:409)}
+                else {t.respond(["status":true,"sessions":[],"skills":[],"tasks":[],"schedules":[]])}
+            }
+            let settings=AppSettings();settings.setupCompleted=true
+            let store=AgentStore(settings:settings);store.pushManager=push;store.setAppActive(false)
+            await wait({RecoveryTransport.matching("/api/v1/events").count==1},"global feed attachment")
+            let feed=RecoveryTransport.takeHeld()
+            let mail:[String:Any]=["name":"send_email","arguments":["to":"recipient@example.com"],
+                                   "preview":[["key":"to","value":"收件人 <recipient@example.com>"]],"card_only":true]
+            let plain:[String:Any]=["name":"write_file","arguments":["path":"/tmp/example.txt"]]
+            sse(feed,[["feed_seq":1,"session_id":"s_mixed","turn_id":"t_mixed","type":"awaiting_approval","data":["pending_tools":[plain,mail]]],
+                      ["feed_seq":2,"session_id":"s_plain","turn_id":"t_plain","type":"awaiting_approval","data":["pending_tools":[plain]]],
+                      ["feed_seq":3,"session_id":"s_false","turn_id":"t_false","type":"awaiting_approval",
+                       "data":["pending_tools":[["name":"send_email","card_only":false]]]]])
+            await wait({posted.count==3},"three approval notifications")
+            check(posted.map{$0.session}==["s_mixed","s_plain","s_false"],"one notification per feed batch, in order")
+            check(posted[0].tools==["write_file","send_email"] && posted[0].cardOnly,"a batch with a card-only call is posted as card-only")
+            check(!posted[1].cardOnly,"a batch without card-only calls keeps the actionable notification")
+            check(!posted[2].cardOnly,"card_only false is not card-only")
+            // This calls store.client!.submitApproval directly, not the notification button's
+            // decideRemote path (decideRemote itself is not exercised by this test): what is
+            // asserted is that an approval request without card_ack gets a 409 and the reason
+            // reaches the conflict error unchanged through the real client.
+            do {
+                _=try await store.client!.submitApproval(sessionId:"s_mixed",approve:true,expectedTurnId:"t_mixed")
+                check(false,"409 must throw")
+            } catch let conflict as TurnConflictError {
+                check(conflict.reason=="card_confirmation_required","409 reason reaches the conflict error: \(conflict.reason)")
+            }
+            check(body(RecoveryTransport.matching("/approval").last!)["card_ack"]==nil,"an approval request sent without card_ack carries no card_ack key")
+            print("PASS "+mode);exit(0)
+        }
         RecoveryTransport.handler={t in
             let path=t.request.url!.path
             if path.hasSuffix("/history") {t.respond(["status":true,"session_id":String(path.split(separator:"/").dropLast().last!),"turns":[],"replay_after":0])}

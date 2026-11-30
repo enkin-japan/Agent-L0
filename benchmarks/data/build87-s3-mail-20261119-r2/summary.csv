@@ -1,0 +1,3 @@
+group,kind,n,choice_ok,choice_rate,args_first,args_first_n,args_first_rate,args_recovered,args_recovered_n,args_recovered_rate,pass,pass_rate,first_pass,first_pass_rate,rival,rival_n,rival_rate,layer2_skipped,lookups_before,parse_errors,errors,generations
+send_email,tool,15,6,0.4,6,6,1.0,6,6,1.0,6,0.4,6,0.4,8,15,0.5333,0,34,0,0,49
+overall,,15,6,0.4,6,6,1.0,6,6,1.0,6,0.4,6,0.4,8,15,0.5333,0,34,0,0,49

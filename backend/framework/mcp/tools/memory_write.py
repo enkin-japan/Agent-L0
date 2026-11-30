@@ -17,24 +17,21 @@ class MemoryWriteTool(BaseTool):
     summary = "记下长期要记住的用户事实或偏好"
     description = (
         "Save ONE durable fact to your long-term notes, so you still know it in future "
-        "conversations. One fact per note; give it a kebab-case name and rewrite the same "
-        "name to update it.\n"
+        "conversations. For a value you only need later in THIS conversation, use remember "
+        "instead.\n"
         "\n"
         "type must be one of:\n"
         "- user: who the user is — role, expertise, stable preferences.\n"
-        "- feedback: how they want you to work (corrections AND confirmed approaches). "
-        "Always include why.\n"
-        "- project: ongoing work, goals, constraints that are NOT derivable from the code "
-        "or git history. Use absolute dates, never 'today'/'last week'.\n"
+        "- feedback: how they want you to work (corrections AND confirmed approaches).\n"
+        "- project: ongoing work, goals, constraints that are NOT derivable from the files "
+        "themselves.\n"
         "- reference: pointers to external resources — URLs, dashboards, tickets.\n"
         "\n"
-        "DO NOT save: anything already in the repo (code structure, past fixes, git history, "
-        "README/CHARTER); anything that only matters to this conversation; anything you can "
-        "re-derive by reading a file. A note that repeats the repo is worse than no note — "
-        "it goes stale and then lies to you. When unsure, don't write.\n"
-        "\n"
-        "Write only when a fact is durable and non-obvious. If the user asks you to remember "
-        "something that IS derivable, ask what was non-obvious about it and save that instead."
+        "DO NOT save anything you can re-derive by reading a file or repo (code structure, past "
+        "fixes, git history), or anything that only matters to this conversation: a note that "
+        "repeats a file goes stale and then lies to you. When unsure, don't write. If the user "
+        "asks you to remember something that IS derivable, ask what was non-obvious about it "
+        "and save that instead."
     )
     requires_approval = False   # 只写 backend/notes/ 下自己的笔记文件，无外部副作用
     is_concurrency_safe = False  # 写文件 + 重建索引，串行更省心（写入本就低频）
@@ -46,16 +43,16 @@ class MemoryWriteTool(BaseTool):
                      "description": "kebab-case identifier, e.g. 'prefers-terse-replies'. "
                                     "Reuse an existing name to update that note."},
             "description": {"type": "string",
-                            "description": "One line describing what this note holds. This is "
-                                           "what you will see in future conversations to decide "
-                                           "whether to read the full note — make it specific."},
+                            "description": "One line saying what this note holds — it is what "
+                                           "you will see in future conversations when deciding "
+                                           "whether to read the full note, so make it specific."},
             # D2-减法(类B):枚举值复述删——enum 就在同一声明里,四类型语义主述已详释。
             "type": {"type": "string", "enum": list(NOTE_TYPES)},
             "body": {"type": "string",
                      "description": "The fact itself. For feedback/project, follow with why it "
-                                    "matters and how to apply it. Convert relative dates to "
-                                    "absolute ('2026-07-18', not 'today'/'yesterday') — notes "
-                                    "are read months later, when relative words have rotted."},
+                                    "matters and how to apply it. Use absolute dates "
+                                    "('2026-07-18', not 'today'/'yesterday') — notes are read "
+                                    "months later."},
             "valid_until": {"type": "string",
                             "description": "OPTIONAL, ISO date (YYYY-MM-DD). Set ONLY when the "
                                            "fact has a known expiry (contract end, policy period, "

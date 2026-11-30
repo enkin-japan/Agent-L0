@@ -1,0 +1,527 @@
+{
+  "status": "complete",
+  "status_reason": null,
+  "expected_rows": 510,
+  "rows_written": 510,
+  "error_rows": 0,
+  "model": "google/gemma-4-31B-it-qat-w4a16-ct",
+  "revision": "52f3f65bc7a02d555763bc923bd1d9094898219d",
+  "dialect": "gemma4",
+  "backend": "remote",
+  "reps": 3,
+  "seed": 0,
+  "stamp": "20261121-182706",
+  "tasks_file": "benchmarks/context_economy/toolsel/tasks/v2.jsonl",
+  "tasks_sha256": "5d5b39b4b4c7ecfa8fa1340ae4eb43eec7aabb9964c0958d033d1d14ec44ee5b",
+  "n_tasks": 170,
+  "task_ids": [
+    "memory_write.zh.1",
+    "memory_write.ja.1",
+    "memory_write.en.1",
+    "memory_write.zh.2",
+    "edit_file.zh.1",
+    "edit_file.ja.1",
+    "edit_file.en.1",
+    "edit_file.zh.2",
+    "write_file.zh.1",
+    "write_file.ja.1",
+    "write_file.en.1",
+    "find_files.zh.1",
+    "find_files.ja.1",
+    "find_files.en.1",
+    "list_dir.zh.1",
+    "list_dir.ja.1",
+    "list_dir.en.1",
+    "skill_invoke.zh.1",
+    "skill_invoke.en.1",
+    "skill_invoke.ja.1",
+    "skill_invoke.ja.2",
+    "skill_invoke.zh.2",
+    "skill_invoke.ja.3",
+    "run_shell_command.en.1",
+    "run_shell_command.ja.1",
+    "run_shell_command.zh.1",
+    "run_shell_command.ja.2",
+    "run_math.zh.1",
+    "run_math.ja.1",
+    "run_math.en.1",
+    "rag_search.zh.1",
+    "rag_search.ja.1",
+    "rag_search.en.1",
+    "update_plan.zh.1",
+    "update_plan.en.1",
+    "update_plan.ja.1",
+    "remember.zh.1",
+    "remember.ja.1",
+    "remember.en.1",
+    "complete_step.zh.1",
+    "complete_step.en.1",
+    "complete_step.ja.1",
+    "render_chart.zh.1",
+    "render_chart.ja.1",
+    "render_chart.en.1",
+    "register_api_tool.en.1",
+    "register_api_tool.zh.1",
+    "register_api_tool.ja.1",
+    "schedule_create.zh.1",
+    "schedule_create.ja.1",
+    "schedule_create.en.1",
+    "schedule_update.zh.1",
+    "schedule_update.en.1",
+    "schedule_update.ja.1",
+    "web_research.zh.1",
+    "web_research.ja.1",
+    "web_research.en.1",
+    "web_read.zh.1",
+    "web_read.ja.1",
+    "web_read.en.1",
+    "excel_research.zh.1",
+    "excel_research.ja.1",
+    "excel_research.en.1",
+    "file_extract.zh.1",
+    "file_extract.ja.1",
+    "file_extract.en.1",
+    "write_document.zh.1",
+    "write_document.ja.1",
+    "write_document.en.1",
+    "code_explore.en.1",
+    "code_explore.zh.1",
+    "code_explore.ja.1",
+    "send_email.zh.1",
+    "send_email.en.1",
+    "send_email.ja.1",
+    "publish_page.zh.1",
+    "publish_page.ja.1",
+    "publish_page.en.1",
+    "unpublish_page.zh.1",
+    "unpublish_page.ja.1",
+    "unpublish_page.en.1",
+    "run_applescript.zh.1",
+    "run_applescript.ja.1",
+    "run_applescript.en.1",
+    "read_ui_tree.zh.1",
+    "read_ui_tree.en.1",
+    "read_ui_tree.ja.1",
+    "copy_file.zh.1",
+    "copy_file.en.1",
+    "copy_file.ja.1",
+    "move_file.ja.1",
+    "move_file.en.1",
+    "move_file.zh.1",
+    "calendar_add.zh.1",
+    "calendar_add.en.1",
+    "calendar_add.ja.1",
+    "reminder_add.ja.1",
+    "reminder_add.en.1",
+    "reminder_add.zh.1",
+    "math_research.zh.1",
+    "math_research.en.1",
+    "math_research.ja.1",
+    "trash_file.zh.1",
+    "trash_file.en.1",
+    "trash_file.ja.1",
+    "get_location.zh.1",
+    "calendar_list.ja.1",
+    "get_current_time.en.1",
+    "clipboard_read.zh.1",
+    "clipboard_write.ja.1",
+    "notify_user.en.1",
+    "media_download.zh.1",
+    "schedule_list.ja.1",
+    "schedule_delete.en.1",
+    "cloud_consult.zh.1",
+    "register_skill.ja.1",
+    "skill:briefing.zh.1",
+    "skill:briefing.ja.1",
+    "skill:briefing.en.1",
+    "skill:chart-report.zh.1",
+    "skill:chart-report.ja.1",
+    "skill:chart-report.en.1",
+    "skill:deck.zh.1",
+    "skill:deck.ja.1",
+    "skill:deck.en.1",
+    "skill:ingest.zh.1",
+    "skill:ingest.ja.1",
+    "skill:ingest.en.1",
+    "skill:page.zh.1",
+    "skill:page.ja.1",
+    "skill:page.en.1",
+    "skill:research.zh.1",
+    "skill:research.ja.1",
+    "skill:research.en.1",
+    "prompt:investigate-first.zh.1",
+    "prompt:investigate-first.ja.1",
+    "prompt:investigate-first.en.1",
+    "prompt:goal-ambiguity.zh.1",
+    "prompt:goal-ambiguity.ja.1",
+    "prompt:goal-ambiguity.en.1",
+    "prompt:check-memory.zh.1",
+    "prompt:check-memory.ja.1",
+    "prompt:check-memory.en.1",
+    "prompt:long-term-memory.zh.1",
+    "prompt:long-term-memory.ja.1",
+    "prompt:long-term-memory.en.1",
+    "prompt:tool-preference.zh.1",
+    "prompt:tool-preference.ja.1",
+    "prompt:tool-preference.en.1",
+    "prompt:no-permission-ask.ja.1",
+    "prompt:no-permission-ask.en.1",
+    "prompt:no-permission-ask.zh.1",
+    "prompt:math.zh.1",
+    "prompt:math.ja.1",
+    "prompt:math.en.1",
+    "prompt:charts.zh.1",
+    "prompt:charts.en.1",
+    "prompt:charts.ja.1",
+    "prompt:apply-code-fix.zh.1",
+    "prompt:apply-code-fix.ja.1",
+    "prompt:apply-code-fix.en.1",
+    "prompt:reply-language.ja.1",
+    "prompt:reply-language.zh.1",
+    "prompt:reply-language.en.1",
+    "prompt:plain-conversation.zh.1",
+    "prompt:plain-conversation.zh.2",
+    "prompt:plain-conversation.ja.1",
+    "prompt:plain-conversation.ja.2",
+    "prompt:plain-conversation.en.1",
+    "prompt:plain-conversation.en.2"
+  ],
+  "prefix_sha256": "94409b3308f9ff51daadabb34105929a1de084bc0e2abaaacb187450f46ef745",
+  "prefix_tokens": 6255,
+  "prefix_chars": 26103,
+  "prefix_token_counter": "local:backend/models/gemma-4-31B-it-qat-w4a16-ct",
+  "prefix_definition": "system + catalog 基座声明（元工具 + core 完整 + 其余目录行，无路由件）+ 环境块（ledger 合成三行 + 固定日期 2026-11-18）+ 生成头；include_env=True、无笔记索引、无任务块",
+  "prefix_tokens_ledger_basis": 6199,
+  "prefix_ledger_basis_note": "同一渲染，skill_invoke 换回仓库五份剧本的声明（= ledger.md A 级口径）；与 prefix_tokens 之差即第六份剧本 page 的清单行",
+  "decl_self_consistent": true,
+  "decl_self_consistent_note": "编排器装出的基座声明 = prefix.production_decl 对同一工具集的结果；只证明本驱动内部自洽，与 app 实际注册表一致与否由预算闸 / 快照金测试守",
+  "prefix_base_tokens_knee": 6212,
+  "text_hashes": {
+    "tools": {
+      "click_ui_element": {
+        "full": "e0968abb51cf7aa0ced6abf8165c04c2852f7490edcd20c4628d8c1c564ca716",
+        "catalog": "11fd6d4335e8faea4ae09d1f36f30ded0a40106d3c8373759c58f40264d34647"
+      },
+      "list_applications": {
+        "full": "eabcf356fd9f0ea787096f476522c11b8a0a237558bc337c162e2bb6ff4b60b0",
+        "catalog": "1d5010ccb91ad750557252f1fa56ff496da7ac769c399ba31f8a861098b8431e"
+      },
+      "press_keys": {
+        "full": "c192c629f151b6f6c82aadef3d5217424c05e1925dab008f4107ac24792e480f",
+        "catalog": "9052450112ce619de5d3fafddc70cae88712e4c43322bf0612115de16af06679"
+      },
+      "read_ui_tree": {
+        "full": "44cd7f5ee4c999abe33260b935a89cea4381f3c95d19b2e9edf990cc7bfe6124",
+        "catalog": "ec3df2f2d7dca53100381a7675f7e7b41874473ef24a31ff22cac0b122e30262"
+      },
+      "set_ui_element_value": {
+        "full": "0cad8cf93c96cb15017a5c821abaaa7b2f0cd1022ff2c218848d42a3a7c72bc7",
+        "catalog": "cb4b35efe988cee92879a8b67036108103e1a27dacebcca20508213fca728f3f"
+      },
+      "type_text": {
+        "full": "299b9665e620d61e128269c4d330ac4e9c70b8999abea6fdd1f03e75b415df34",
+        "catalog": "45ff2d7f8359bbb47cfe4c37e288ef28288e484fe9211e0fdd244f8f7abfac5b"
+      },
+      "run_applescript": {
+        "full": "74bbbcdf5a8e5de6f94d83ef0d4ac1407fb7703f5b8ec5a3921f55705d94a432",
+        "catalog": "f33b4b14a4e7565812fc3c12f80413c34640dd4f4b5bc0d846184ec2f1169271"
+      },
+      "cloud_consult": {
+        "full": "6a0b488900ac17d1ff4bf5d39ed57121be798b5f3650945fcf2794119e07fcc0",
+        "catalog": "681593f17988eee68519fce789f362d47088daf6f4db5854b494e2a2a233beb4"
+      },
+      "code_explore": {
+        "full": "751949dbb6f2c1233894ffaaa3dc558a2841c080fe157cb312afa99a1f3fcb2d",
+        "catalog": "3dbaf726d9b46c09496aab9734131a16c02d378e66462544a94ee8e2755f7d49"
+      },
+      "get_current_time": {
+        "full": "3be0dd49eedef746194f0b473745e8c138c856fcef99ac8148e4ae16dceead69",
+        "catalog": "c56aefd4030758418814b8b980e5b552999b9c9d561607ad8dd244d02df41b10"
+      },
+      "deck_critique": {
+        "full": "698d8f8770ea70ea4f105ff3cc5e4da51d070176aeabac9949576a308bd42f33",
+        "catalog": "86d427d9f603dcb5f8a7cb2d28d6b942e48bb16625944d5594b493e1b003450f"
+      },
+      "deck_export_pdf": {
+        "full": "1682e9be0db36594b11695d5e4fdc344caffcbbb2d8c63b1c5d8dd2718740645",
+        "catalog": "a1c195a2892ff78f16e9dd94ba5fb48cb58674765820c30a036203682998f81b"
+      },
+      "deck_export_pptx": {
+        "full": "1652300e29d92b60f09dc987dbd4603923f4fb9f3c2f07c45e517e3088763f1b",
+        "catalog": "8dc18bdc2943a2ef28fb9f3bb096641923f844b89623072d6a0dd4cd65b8e748"
+      },
+      "deck_init": {
+        "full": "247ef2a7391ecb7b35f8dcbf4ff353e33e719818c546d76a40efbb92f00c2065",
+        "catalog": "f4547721b0b7878f819e0c35c233fa4f71c0209cc4177ed8ad826075008be40e"
+      },
+      "deck_remove_slide": {
+        "full": "163acd98d7168690f3ecf0a6c9cb26d67231c2039f172fc9d111fec7740ba318",
+        "catalog": "58c41bfb96fce4adfa2748554652ab70fb8295c42a08bdc341ed0372520aa6b6"
+      },
+      "deck_set_slide": {
+        "full": "ffb257eacd128ba88ceb8500f5ffd3fdcfbc5d4db89c0c38d077e81ce8fa3914",
+        "catalog": "73d6c55b20fbb5d0818f5c2ad19638922d039ac220d49f65c8dd6ece052f2da6"
+      },
+      "deck_status": {
+        "full": "3f1fb789f2f37a3ef43418cc820a4bd93e4435df8f0dad53ff847f5792703d2a",
+        "catalog": "68f41d4cd7afba2326892aac66006e38feb64be0f2b667ad98008d31f8013332"
+      },
+      "clipboard_read": {
+        "full": "f01b1c168315b81571d22e35cc4c0c24e6ca4471f3be56040aece17b68294de9",
+        "catalog": "042eb9cf8b2f354e5189263f96f4005b171088c1f6174e68e14723d8de49c983"
+      },
+      "clipboard_write": {
+        "full": "b4f1711d77e616b829e700ca48ed96bcd0e715d5c1a219f194c701d96a024f6b",
+        "catalog": "67a419f1ddd82be3741048db1a4a9fd7fc8e83c0a3acec4c1593c88b010e709a"
+      },
+      "notify_user": {
+        "full": "9caab0a4955ea7d54fa5e7c0642b7d55efc74fe5d222d65d18b2785019672ecf",
+        "catalog": "fc897733547cbae203eca4d064bf5bdd4e5f2fc8172c9e568934d16e4738471e"
+      },
+      "open_path": {
+        "full": "10c51c98bc91e97f13fc2fe583b756792f689279e5c9c4e7dda8b2bdb0d49ba5",
+        "catalog": "6c2aca04d241a8ec6d83d3ad7556b80cc4b5dd36fc1798b492c737845ceb5943"
+      },
+      "system_status": {
+        "full": "8e973299e6cb34b1ae62bc05b1e62eea61986f9ed6f98a6c05cd6a46b65445f7",
+        "catalog": "ebf4a01ea593d23a762f62b7bd74fedbea8b433ad349c8e96fa3ea55f1a341ec"
+      },
+      "write_document": {
+        "full": "7d9fa8e4e894300ba4bc09f6bd6f10889d76e5df3315f2b7b04e099c132c5286",
+        "catalog": "2fc58ad6564e2966032295270c8cb5114016556348c84def17302a2c51a20e64"
+      },
+      "excel_research": {
+        "full": "f2c2bb42ec95ba4f6864d7910a903ca5e79f12c2a38e7aa0e9ce48ff91348d21",
+        "catalog": "3d457fde81ec2b55e5a9ab75e72b9a5ddeea5e3daeb339eb240987caa3e09be9"
+      },
+      "edit_file": {
+        "full": "4f869b585c180244c4285693685bc61e497c7693688d3b2fc88811123ae3254a",
+        "catalog": "55f5c2824f10bf44652307b870dc008450a238dbb51efe122dbb9704912040ce"
+      },
+      "write_file": {
+        "full": "fa286445979791b4217a4a12b102802bd1092d87bd768681d840c7944a1b77d3",
+        "catalog": "06359226dbf27c8916e377913cd38924c9fd7a5ba2a089c9b8202625217081e9"
+      },
+      "file_extract": {
+        "full": "dfe9a3c88618f417a60af666a127cb5b445dfe2c6ef2f9ba223979e75f538195",
+        "catalog": "95dca8e0db0d111a8657dfd3f871c434d9202cb117893549e073cb370ddf43fe"
+      },
+      "copy_file": {
+        "full": "19d21f2d2fd9fe0221d3f02b6bcea134f6caa525228ac2e9babbba91e519fd8c",
+        "catalog": "e98d9df1c351edab2a6e337d75deea9f1db83bd37db219f79be345385a170548"
+      },
+      "move_file": {
+        "full": "82269c34416bfc67777374830862f41a305319c0bb52cc5af473d1e37e615620",
+        "catalog": "3bdfe422f80939b4a1d68f9101479ea9d2079755a11e155ce6a9e5bbf885192a"
+      },
+      "trash_file": {
+        "full": "f4e4b711845c835c861dc3ccf45619f3f42b69d9ab3fe973f024f58fb2e9119a",
+        "catalog": "2de08bb4d53779facfe92a0ebc75fe06b58d779e87c93082f3102d80fd40b323"
+      },
+      "find_files": {
+        "full": "b42fd6c664147774327a0c042d1f7a14f5786cc00c47b873d63a6356c6a6b6e1",
+        "catalog": "22b919dae77a80e57f786eaba7c6c07c26644c5ea5a09404a4c315e26c9659f2"
+      },
+      "list_dir": {
+        "full": "b8479bb8d9b0502fcaaf2ff450acdcdd8c57a99a0c848e641998cf458949fe59",
+        "catalog": "3e48a50fd82f5433e698ea9aa847326cc1353081253a6c10d94895de151d67be"
+      },
+      "math_research": {
+        "full": "9d51f48f623be0109eed18c4692e306b567673d091bfabf31973ca2769c14e30",
+        "catalog": "7e288f63d9be55d8c5b62332dda20f8b2e8318cf2def04fef8601a20ba86fb1d"
+      },
+      "media_download": {
+        "full": "10e33913f081d4b4a90e6014bd159551cfee8d356562f8cf5a4070c2d4c39391",
+        "catalog": "afcf86a6d3471c6211813440ff2e5ffec897ff5734ca134a875d2d2c27e591ca"
+      },
+      "memory_write": {
+        "full": "77712b62831d2dc2f45a52426f6711076a43f1ee3e8dd96f5aabc28401867821",
+        "catalog": "b9dc9549d1ebca9acdecd1371da338bbc5a46008d2f21f9975d33779913e4905"
+      },
+      "calendar_add": {
+        "full": "b38021a5d1cafc14d8a9b0d6e6b21a11d20c97b76f462916ed26ffc19a3a2578",
+        "catalog": "f787efbe2dfbb0857540323da242bfad07a3aeafd3671703238e2f332de83ccb"
+      },
+      "calendar_list": {
+        "full": "bc50ceddc34468654e9eab084998d6bdae78ebf02b51eec80804d0e36a015cd8",
+        "catalog": "4c767719c21841f6cc265d8475aeff432f08fc931b5e4b0f6796806810fe3a3a"
+      },
+      "reminder_add": {
+        "full": "a9dae9bce20906c6f0502574056d1417c23523d91b47dce52573506441cae2df",
+        "catalog": "2b1d33cd8ac7c7c0292cb90fc163f99ccb00f69c1aee63ebffa5f258d7df1a82"
+      },
+      "publish_page": {
+        "full": "ed768937a517dcd18340b99690d4a15e8cce54fc4cc9943e384d2d1767b13b8f",
+        "catalog": "0ecbba2ee321b495301581044d447b811aba17bc33ad47c5cc237a00c94ee581"
+      },
+      "unpublish_page": {
+        "full": "e489c4a55e9c1caf59f33c28ceb6cbd92b4f3ca100899f5db7d6cd8cb94a14e3",
+        "catalog": "0352ab2ef186c68a90b91be1a97367ccbbdaafce225d4ddce7bdc62e0516c69e"
+      },
+      "rag_search": {
+        "full": "d19bd824f7a1b495f940ce035aa8eb8204bc72ce01dd581ad006ef97a43f327f",
+        "catalog": "4ae737115d74e84ccc77e2d209d77cc08f98d8a6d4992cc0efafc679660a7776"
+      },
+      "rag_get_context": {
+        "full": "dc1d135eef1b92582921925543063e124423bdb622476c6cd261612b4c9a58ae",
+        "catalog": "42120aded43a08d7c936148b51699d872605959e473f6017e98741e21853c99e"
+      },
+      "register_api_tool": {
+        "full": "353d752b585553c545bd23af9724f3032f25f4cdeb55ddf4c8d399d92c9e3cdf",
+        "catalog": "a2c6237bf12e35a8657786ead7ec9391ada44538a16cf5e005909191b79f7beb"
+      },
+      "register_skill": {
+        "full": "d59ae9eb9bfcec4856089c2ecea612cb2f0c4808502509715664dab8374cc9a7",
+        "catalog": "8ec2634b6ea34d7076ca7f4006784f69c29a5115c169ff2c1102f4fd84cf8334"
+      },
+      "render_chart": {
+        "full": "396ac84f1ad2e1c1e8a528487fda86a682ee52d87eb28ceef59b507b11847d6b",
+        "catalog": "7d229a3350e0bdb5e4bf3641c1e0711e66f121741fefe5af103f87f22f5edb3b"
+      },
+      "run_math": {
+        "full": "8dd5341e0df5c88e47c09070fd3093cac919e657cbdd9d9bcab4ebe89115609f",
+        "catalog": "2a8a2417613ee93d3a1373eee7e13c96497ca4e339e8ec0530e79db0a4560e41"
+      },
+      "schedule_create": {
+        "full": "171bcec4c46335dbd7630f31fe1f971c97d5f62be327b7d28684cb7eb16aede8",
+        "catalog": "9fb5a543894dc23344bed0b8f8831a893588f1753edfa84667e7bb148c6340ac"
+      },
+      "schedule_delete": {
+        "full": "b582811b64de03615d519c5c4423404d96ca7f537a8b97815d37c9c840296638",
+        "catalog": "fe2006055f8c632a6390ceacad5a1e00d73a3251fdbe4b71cd612b228d69a790"
+      },
+      "schedule_list": {
+        "full": "317e07ccb7434357834fb82c70568d283edaf800bad72a97c6131f7969d4e76a",
+        "catalog": "fb8dc38f8313b5d73dc2b85eb4068a36cffb5bd17efe6d842a12ec5b2662d47d"
+      },
+      "schedule_update": {
+        "full": "da25cda09597007035e256c83eb26262c4415090666354001b02c943b4a3404d",
+        "catalog": "dba61bc0d724ffc88c9f53bb210dc9188689cdc70a492fa10fc7aa192caf21d5"
+      },
+      "send_email": {
+        "full": "42f8967cbe834a859434435b61eab9f6b9adb5c71eef21e163f5918124c6fcb6",
+        "catalog": "4cca72c82a6af0576307929b73a5863063ebd6ab316ee67883328bca9c91eab6"
+      },
+      "run_shell_command": {
+        "full": "2e0869beb5d8b570648b02afca04551eb0e17fce2d90be20bcbe25968d118aba",
+        "catalog": "af5c178f5d14cb5cb3fb58665f8eb69ade7b74c59b73187e30cd3ebccda0268d"
+      },
+      "get_location": {
+        "full": "f9dfd76fde4b81493c384d7d9ff1cdbb56d708d7972e9687853a95e09f26313b",
+        "catalog": "db3606a4303a317f5ec293e026294dd5e62460851297c3258aa82b6bc5a33727"
+      },
+      "web_read": {
+        "full": "6119fe9df8a534e3837f301aef6e2e2dab74985f0b4790b3d086aff0ecbddfea",
+        "catalog": "2d6a01e2d44f46f11bb325829dc5e9f09204ca4eadb51de49faaa8e26a036708"
+      },
+      "web_research": {
+        "full": "9a02378a2f8e206a8b354b49e1390d055b186f64d891f44ea97a1714a60ff913",
+        "catalog": "0dfbc3fd75e96b6609cc09d2896fff57ae866968d49c63914a996835675fba0d"
+      },
+      "skill_invoke": {
+        "full": "b4f83a24b050cd7351eb215864b58975b9cbb6c39090c0dfdb7cca30689425bd",
+        "catalog": "c6209d894acf1bfc0400816777be99a0b04c12c72872b2136f740ddd76f3cffa"
+      },
+      "update_plan": {
+        "full": "dc4a617b9fa3e579b9ae1e309b9fc5e32261780d9b38c247677a057eafec1e8c"
+      },
+      "complete_step": {
+        "full": "bfae6484ac9c49293fcc479944033a204f81d5fb2af3a165ada56cc5d6949bd4"
+      },
+      "remember": {
+        "full": "dc7b44a46aaafedcb00e5ff667cbd67c803aaf6bae25ffbfcec81636f6efa05b"
+      },
+      "get_tool_schema": {
+        "full": "85349dedca316317eaed67b5598df379238334fc036fe539894cb5664a23c3ea"
+      }
+    },
+    "system_prompt": "094e91403d2767343eac6383351fda4c08746b8ff6af1e662957370bc98c073e",
+    "skills": {
+      "briefing": "a239f6e2cfea8b931e17ed2f7db74e9e45dc43faea594a40e5dfc471b34a6468",
+      "chart-report": "6741f64f32c199abfbf71afe9570a64b0b48037b9a4fa09bc023cb03b6890a11",
+      "deck": "28a5e2fa6e4a13767a601ba93c772ab65a34761429c9be856ebfa23030097bb3",
+      "ingest": "cb7d77ce92f936b859eb13258a2a10bb14d3967279d9b0a400d78b7ffed6eb56",
+      "page": "3ac93379e882990804ddee33228a3db201dfab1b98fa96dce1ac74abe8be0b0b",
+      "research": "bbf8590a3f7b0bf38982e39b916b90449a64df8c31c7b08781c8deca34319265"
+    },
+    "dialect": {
+      "tool_block_shell": "0de5f0d8c3f32887bf40fa86847064aad187ce0a5ac3e5eb6663b6ab3a4f07de",
+      "parse_error_retry_hint": "72c48e6ef49726396fa8fdce514c623ca1d44c117896eab2f8518b24a60ba4d2"
+    },
+    "precheck_full_mode_hint": "c367843a46169f904b2401b138d6c25a5e12a6761608f0af0e21ed3a08ebdb32",
+    "aggregate": "b51c20a90adcff5a351367a2e97d15d74869e6d1bac54d6fae6112ae5aff29d0"
+  },
+  "code_hashes": {
+    "files": {
+      "benchmarks/context_economy/toolsel/run_toolsel.py": "2c3b6d11bf0969874ef97d459dccedd3aa5d693176913279f83a8c152b9556fb",
+      "benchmarks/context_economy/toolsel/scoring.py": "190ea78ee85ad6724b0386f676844617745fbb9d79e92998d79b581a1ed42e34",
+      "benchmarks/context_economy/toolsel/pathcheck.py": "5117d9b420ebf0e77061413469cce05e46dd5f8906782f6ff7d172baa4850f3f",
+      "benchmarks/context_knee/prefix.py": "c8050b198a4a547c493d2fd63ef64fe170d5437024cc1ac9580e0c70fe319164",
+      "benchmarks/context_knee/orch_stubs.py": "3a22ceb3d1e974d759bd6021ec1e1818b4a6d244d8c5ce32de8a23630874045b",
+      "benchmarks/context_knee/orch_tools.py": "93dbb2b1391735fb4e778b3e1fafcbbad39b42f1a2714d4f5379e8b96b031b00",
+      "benchmarks/context_knee/run_knee.py": "158c3041a7175b96b7973e859812af905ec6e29bca8de98051fb9e70e6f9114a",
+      "benchmarks/context_economy/ledger.py": "d3b7da82aaa2fb3bedec06c7e167b2a73ad8badb8e192d388ffa05e0195d2c83",
+      "backend/scripts/tool_token_audit.py": "424147e5022ea57721270b1fe109d496836b73b77236fd9164037c2065724121",
+      "backend/tests/fake_engine.py": "222464103ccfcddb10ee9052231eaf3536bba1ae0c77a2258d98de94ab8a9138"
+    },
+    "aggregate": "3bfd8cfab16c71e6bba841add5c3b6818b25144738ed64b7eb07159166ae4f5b"
+  },
+  "git_head": "ad6709a4f6b6b795d76de350342c7979fcc78fe7",
+  "git_dirty": true,
+  "git_diff_sha256": "5dcc60c9f18aa647a30befcaf5c63870c4546a7a84167cec1794fd1474b78a21",
+  "tool_schema_mode_effective": "catalog",
+  "core": [
+    "memory_write",
+    "edit_file",
+    "write_file",
+    "find_files",
+    "list_dir",
+    "skill_invoke",
+    "run_shell_command",
+    "run_math",
+    "rag_search"
+  ],
+  "meta_tools": [
+    "update_plan",
+    "complete_step",
+    "remember",
+    "get_tool_schema"
+  ],
+  "top_k": 6,
+  "n_tools": 56,
+  "skills": [
+    "briefing",
+    "chart-report",
+    "deck",
+    "ingest",
+    "page",
+    "research"
+  ],
+  "availability": {
+    "send_email": true,
+    "publish_page": true,
+    "unpublish_page": true,
+    "skill_invoke": true
+  },
+  "gen_kwargs": {
+    "enable_thinking": false,
+    "thinking_budget": 2048,
+    "max_tokens": 4096,
+    "temperature": 0.2,
+    "min_p": 0.05
+  },
+  "sampling": {
+    "sent": {},
+    "ignored": {}
+  },
+  "run_timeout_s": 180.0,
+  "max_consecutive_errors": 5,
+  "fake_delay_s": null,
+  "agent_cfg_fingerprint": "0ca0cc023efc10e6",
+  "stub_impl": "toolsel-fixed-v6",
+  "network_attempts": null,
+  "notes": [
+    "第一次生成时会话没有计划，BM25 路由件为空（生产：建成计划后的下一次生成才路由）；routed_offline 是同一路由函数对请求原文的结果",
+    "rag_admin 7 件、动态 api 工具不在注册表；is_available 为假的工具生产会丢，这里恒注册 56 件"
+  ]
+}

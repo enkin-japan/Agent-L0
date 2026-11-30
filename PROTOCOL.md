@@ -111,7 +111,7 @@
 | `cloud_degraded` | `{call_id, name, kind}` | 否 | (⑤′-1)云端导师(`cloud_consult`)本次调用降级(`kind` ∈ cloud/degrade.KINDS:no_key/budget_exhausted/timeout/…)。紧随对应 `tool_result` 之后(同 `call_id`)。收尾:`turn_ended` 顶层 `cloud_degraded: [kind…]` 列出本轮原因序列、`cloud_consult_ok: bool` 标明同轮是否另有成功咨询(仅降级轮出现,见 §2.3);最终答复末尾由编排层确定性追加「本地作答」标注——仅当 `cloud_consult_ok` 为 false(首次超时重试成功 = 真用了云端建议,不挂) |
 | ★ `plan_updated` | `{task: TaskSnapshot \| null}` | 是 | 计划创建/修改/清除后的完整快照。`null` = 计划被清除 |
 | ★ `step_completed` | `{title, result}` | 是 | 计划推进一步 |
-| ★ `step_failed` | `{title, reason}` | 是 | 步骤失败并进入失败路由 |
+| ★ `step_failed` | `{title, reason, code?, args?}` | 是 | 步骤失败并进入失败路由。`code` / `args` 成对可缺(build 87 起,2026-11-18),约定同 `tool_progress`:带了即表示 `reason` 是该代号的中文模板代入 `args` 的结果,客户端可按界面语言重渲染;不认识 code、缺参或类型不符一律显示 `reason` 原文。代号表见 §2.3「稳定代号」。`reason` 自 build 87 起由后端的代号表生成,是中文(此前是英文 `iteration budget exhausted (N)`)(夹具 020) |
 | `queue_moved` | `{position}` | 否 | (Phase 3)排队位次变化(0 = 下一个) |
 
 `TaskSnapshot` 沿用现状:`{goal, plan: [{id, title, status, result?}], replan_count, ...}`
@@ -249,6 +249,32 @@ suspended 轮时，TurnRunner 发 `turn_ended`，status 为 cancelled，response
 (runaway_call)、工具格式反复解析失败(parse_loop)四个出口,说明文字作为一条
 `{"role": "assistant", "content": …}` 落进本轮 `response`(此前只在内部返回值里,落盘与下发
 都看不到)。`status` 仍为 `warning`,不新增事件。
+
+**熔断说明与步骤失败原因的稳定代号(additive,2026-11-18,build 87)**:护栏终止一轮时写进 `response`
+的那条助手消息可带可缺字段 `notice`——有序列表,每项 `{"code": string, "args": object}`(`args` 只含
+str / int 的扁平对象)。`content` 不变,仍是中文原文:它就是各项的中文模板代入 `args` 后以 `"\n\n"`
+连接的结果(后端 `framework/agents/notice_codes.py` 一张表同时生成两者,不会各说各话)。客户端渲染规则:
+**列表里每一项的 code 都认识、每个模板的占位符都能由 `args` 填满**时,按界面语言逐项渲染并同样以空行
+连接;否则整条显示 `content` 原文——不做「认识的翻译、不认识的保留」的拼接。`notice` 随消息落盘,经
+`turn_ended.response` 与历史接口原样下发(重开会话仍可本地化);它**不进入模型提示词**(两个方言的提示词
+构造只读 `role` / `content` 等既有键)。旧客户端忽略该键,行为不变(夹具 020)。
+
+| code | args | 含义 |
+|---|---|---|
+| `abort.context_ceiling` | `tokens` `limit` `reserve`(均为带千分位的 str) | 上下文达到模型上限,本轮停止 |
+| `abort.retrieval_incomplete` | — | 知识库检索未完成、没有有效证据,不作答 |
+| `abort.sub_generations_reached` | `max` `iterations` `sub_generations`(int) | 子调研生成达到预算上限 |
+| `abort.sub_generations_near` | `max` `iterations` `sub_generations`(int) | 子调研生成接近上限且未能据已有材料作答 |
+| `abort.repetition` | — | 模型连续两次陷入重复输出 |
+| `abort.runaway_call` | — | 工具调用参数多次失控(超长复读) |
+| `abort.parse_loop` | — | 工具调用格式多次无法解析 |
+| `abort.max_iterations` | `max`(int) | 主循环迭代用尽仍未收敛 |
+| `abort.max_iterations_sub_generations` | `max` `sub_generations`(int) | 同上,期间另有子调研生成 |
+| `note.retrieval_incomplete` | — | 追加在其他终止说明之后的「检索未完成」附注 |
+| `step.iteration_budget` | `max`(int) | 仅用于 `step_failed`:本步在 `max` 次迭代内未完成 |
+
+代号只增不改:改一个代号的含义或占位符须另起新代号。`abort.*` / `note.*` 出现在 `notice` 里,`step.*`
+出现在 `step_failed` 的 `code` 里。中文模板原文以后端那张表为准,本表不重抄。
 
 **写给模型的 system 消息(2026-11-10,build 85)**:编排层追加进 history 的护栏消息
 (`role: "system"`,`content` 以 `[System guardrail]` 开头)照旧随 `response` 下发与落盘,
@@ -410,9 +436,12 @@ additive，不升版本）：取卡片所展示的 `awaiting_approval` **信封 
 `card_ack`（缺省 false，只接受布尔）。工具可声明 `approval_card_only`（现有：`send_email`——卡上的
 收件人与正文就是确认对象）；待批批次里只要有一条 `card_only` 调用，`approve: true` 而 `card_ack`
 不为 true 即返回 409 `{status: false, reason: "card_confirmation_required", message}`，**不改变任何
-状态**（该轮仍在等待审批，可回到卡片上批准）；拒绝（`approve: false`）不受影响。只有 app 内审批卡的
-批准动作发送 `card_ack: true`，通知动作、Live Activity 等卡片之外的入口一律不发；含 `card_only`
-调用的审批推送不带可操作类别（点开进 app）。build 85 及更早的客户端不发该字段，因此批不了这类批次。
+状态**（该轮仍在等待审批，可回到卡片上批准）；拒绝（`approve: false`）不受影响。`card_ack: true`
+的含义是「用户在显示了该批 `preview` 的审批卡上按下批准」：只有审批卡的批准动作发送它，通知动作、
+Live Activity 等卡片之外的入口一律不发；客户端的审批卡不显示 `preview` 就不得发。含 `card_only`
+调用的审批推送不带可操作类别（点开进 app）。build 85 及更早的 app 不发该字段，因此批不了这类批次；
+web 前端自 build 87 起在审批卡上显示 `preview`，批次含 `card_only` 调用时发 `card_ack`，其余批次的
+请求体不变。
 `card_only` 工具的 `preview` 取不到（钩子抛错或返回空）时该调用不进审批、直接回模型错误——没有
 如实的卡就不问。另：批准时对**未上卡**的调用重新过一次闸门，此刻需要审批的不执行、回模型一条
 错误（挂起后才注册的工具不得搭便车）。

@@ -437,8 +437,8 @@ ingestion:
 
 # 联网调查（web_research）：受限沙箱知识扩充。主体只调 web_research 一个工具、只拿回摘要；
 # 原始网页与搜索/抓取器全封在 framework/agents 内部（方案 b：物理隔离），主 MCPRegistry 不扫描。
-# 需本机起 SearXNG（原生 venv 部署、无 Docker，devctl.sh 管理；须在 settings.yml 开启 json 输出）；
-# 离线则 web_research 自动不注册。
+# 搜索源：本机 SearXNG（原生 venv 部署、无 Docker，devctl.sh 管理；须在 settings.yml 开启 json 输出），
+# 或设置页里配置并启用的搜索 API。两者都没有时 web_research 不注册；该条件只在工具装配时判一次。
 web_search:
   # 恒为回环：SearXNG 与 backend 始终同机（all-in-one 自不必说；算力分离下它归 --profile edge
   # 的设备 B，不是设备 A——它不出算力，只是 web_research 的依赖，抓正文的 T0/T1/T2 本就在
@@ -550,7 +550,7 @@ agent:
       - find_files
       - list_dir
       - skill_invoke
-      - run_shell_command   # 描述自称 PRIMARY tool、system 提示词点名；目录行+一次取详情的往返不值 ~460 tok（主会话 11-01）
+      - run_shell_command   # 无专用工具时的通用工具、system 提示词点名；目录行+一次取详情的往返不值 ~460 tok（主会话 11-01；11-30 起描述不再自称 PRIMARY tool）
       - run_math            # D44 (iii) 2026-11-05：catalog 下参数预检打回最高频件（d44 10/11、b2 9 次，模型把 code 写成 command）；
                               # 常驻完整声明省掉首次打回。move_file / copy_file 各打回 1 次不进。
       - rag_search          # 同上：b2 打回 6 次；RAG 离线时未注册→启动告警跳过

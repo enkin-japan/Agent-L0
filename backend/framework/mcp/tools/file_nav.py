@@ -44,7 +44,7 @@ class ListDirTool(BaseTool):
             "path": {"type": "string",
                      "description": "Folder path, absolute or starting with ~ (e.g. ~/Downloads)."},
             "show_hidden": {"type": "boolean",
-                            "description": "Also list entries starting with a dot. Default false."},
+                            "description": "Also list entries starting with a dot."},
         },
         "required": ["path"],
     }

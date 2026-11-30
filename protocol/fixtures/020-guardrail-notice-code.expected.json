@@ -1,0 +1,111 @@
+{
+  "turn_state": "running",
+  "transcript": [
+    {
+      "role": "user",
+      "content": "根据知识库的青瓷验收资料列出数值，不要模拟。"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "type": "function",
+          "name": "rag_search",
+          "arguments": {
+            "query": "青瓷验收",
+            "category": "sales",
+            "optimized_query": "青瓷"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_responses": [
+        {
+          "name": "rag_search",
+          "response": "System Error: read timeout"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": "任务在 1 次主循环迭代内未能收敛，已终止。可以试试：①把任务拆成几个更小的目标分别发起；②缩小范围（只处理一部分）；③告诉我可以跳过哪些环节。\n\n知识库检索尚未完成，未取得所需资料的有效证据，因此暂时无法根据你的资料回答。请稍后重试或检查知识库与计算端连接；本轮未用模拟数据补答。",
+      "notice": [
+        {
+          "code": "abort.max_iterations",
+          "args": {
+            "max": 1
+          }
+        },
+        {
+          "code": "note.retrieval_incomplete",
+          "args": {}
+        }
+      ]
+    }
+  ],
+  "preview": {
+    "prompt": "读一下日志，按计划一步一步来。",
+    "text": "",
+    "thinking": "",
+    "steps": [
+      {
+        "kind": "tool",
+        "label": "update_plan",
+        "detail": "",
+        "status": "pending"
+      },
+      {
+        "kind": "tool",
+        "label": "probe",
+        "detail": "ok-result",
+        "status": "ok"
+      },
+      {
+        "kind": "tool",
+        "label": "probe",
+        "detail": "ok-result",
+        "status": "ok"
+      },
+      {
+        "kind": "tool",
+        "label": "probe",
+        "detail": "ok-result",
+        "status": "ok"
+      },
+      {
+        "kind": "tool",
+        "label": "probe",
+        "detail": "ok-result",
+        "status": "ok"
+      },
+      {
+        "kind": "plan",
+        "label": "读完全部日志",
+        "detail": "本步在 4 次迭代内未完成",
+        "status": "failed"
+      }
+    ],
+    "task": {
+      "goal": "读一下日志，按计划一步一步来。",
+      "plan": [
+        {
+          "id": 1,
+          "title": "读完全部日志",
+          "status": "pending",
+          "note": ""
+        }
+      ],
+      "notes": [],
+      "replan_count": 0,
+      "step_iterations": 0,
+      "step_tool_calls": 0,
+      "step_failures": {},
+      "created_at": 1783800005,
+      "next_id": 2,
+      "routed_tools": null
+    }
+  },
+  "pending_tools": []
+}

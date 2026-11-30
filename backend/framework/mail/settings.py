@@ -197,7 +197,9 @@ def _parse(raw: Any) -> Dict[str, Any]:
 
 
 def load() -> Dict[str, Any]:
-    """当前设置（副本）。绝不抛。按 (mtime, 大小, inode) 判断是否重读。"""
+    """当前设置（副本）。绝不抛。按 (mtime, 大小, inode) 判断是否重读。
+    只有「读到了、解析不过」才记 corrupt；stat / 读出 OSError 只告警一次、本次按缺省、
+    不记 corrupt、不缓存（下次重试），search_providers.load_providers 同款。"""
     path = store_path()
     with _LOCK:
         try:
@@ -207,12 +209,19 @@ def load() -> Dict[str, Any]:
             return defaults()
         except OSError as e:
             _warn_once(path, "stat", type(e).__name__)
+            _cache.update(key=None, settings=None, corrupt=False)
             return defaults()
         key = (str(path), st.st_mtime_ns, st.st_size, st.st_ino)
         if _cache["key"] != key:
+            try:
+                data = path.read_bytes()
+            except OSError as e:
+                _warn_once(path, "read", type(e).__name__)
+                _cache.update(key=None, settings=None, corrupt=False)
+                return defaults()
             corrupt = False
             try:
-                parsed = _parse(json.loads(path.read_text(encoding="utf-8")))
+                parsed = _parse(json.loads(data.decode("utf-8")))
             except Exception as e:
                 _warn_once(path, key[1:], type(e).__name__)
                 parsed, corrupt = defaults(), True
@@ -316,8 +325,7 @@ def update(body: Any, *, new_password: Optional[str] = None,
         _save(settings)
         try:
             if clear_password:
-                # api_tool_factory 没有删除函数：写空串 = 无（search_providers.delete_provider 同法）
-                _factory().write_secret(SECRET_NAME, "")
+                _factory().delete_secret(SECRET_NAME)    # 删行，不留空值行
             elif pw is not None:
                 _factory().write_secret(SECRET_NAME, pw)
         except BaseException:

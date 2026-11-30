@@ -1,0 +1,56 @@
+{
+  "turn_state": "awaiting_approval",
+  "transcript": [],
+  "preview": {
+    "prompt": "把本周进展发给收件人，再记一笔。",
+    "text": "",
+    "thinking": "",
+    "steps": [
+      {
+        "kind": "tool",
+        "label": "send_email",
+        "detail": "",
+        "status": "pending"
+      },
+      {
+        "kind": "tool",
+        "label": "write_file",
+        "detail": "",
+        "status": "pending"
+      }
+    ],
+    "task": null
+  },
+  "pending_tools": [
+    {
+      "name": "send_email",
+      "arguments": {
+        "to": "recipient@example.com",
+        "subject": "本周进展",
+        "body": "各位好：\n\n本周进展已整理在附件里。\n\t——发件人"
+      },
+      "preview": [
+        {
+          "key": "to",
+          "value": "收件人 <recipient@example.com>"
+        },
+        {
+          "key": "subject",
+          "value": "本周进展"
+        },
+        {
+          "key": "body",
+          "value": "各位好：\n\n本周进展已整理在附件里。\n\t——发件人"
+        }
+      ],
+      "card_only": true
+    },
+    {
+      "name": "write_file",
+      "arguments": {
+        "path": "/tmp/example/notes.txt",
+        "content": "已发周报"
+      }
+    }
+  ]
+}

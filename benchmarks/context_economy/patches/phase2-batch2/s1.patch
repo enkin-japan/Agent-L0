@@ -1,0 +1,10 @@
+--- a/config.yaml
++++ b/config.yaml
+@@ -544,7 +544,6 @@
+     core:                     # 常驻完整 schema 的工具（文件/计划/记忆 + 高频带参件）；元工具 update_plan / complete_step /
+                               # remember / get_tool_schema 天然常驻不必列。名字不在已注册工具里的：启动告警并跳过
+                               # （rag_admin 等按探活出现，不能拒启）。
+-      - memory_write
+       - edit_file
+       - write_file
+       - find_files

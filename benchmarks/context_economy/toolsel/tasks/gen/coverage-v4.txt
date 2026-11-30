@@ -1,0 +1,68 @@
+ok 170
+| target | 条 | zh | ja | en |
+|---|---|---|---|---|
+| memory_write | 4 | 2 | 1 | 1 |
+| edit_file | 4 | 2 | 1 | 1 |
+| write_file | 3 | 1 | 1 | 1 |
+| find_files | 3 | 1 | 1 | 1 |
+| list_dir | 3 | 1 | 1 | 1 |
+| skill_invoke | 6 | 2 | 3 | 1 |
+| run_shell_command | 4 | 1 | 2 | 1 |
+| run_math | 3 | 1 | 1 | 1 |
+| rag_search | 3 | 1 | 1 | 1 |
+| update_plan | 3 | 1 | 1 | 1 |
+| remember | 3 | 1 | 1 | 1 |
+| complete_step | 3 | 1 | 1 | 1 |
+| render_chart | 3 | 1 | 1 | 1 |
+| register_api_tool | 3 | 1 | 1 | 1 |
+| schedule_create | 3 | 1 | 1 | 1 |
+| schedule_update | 3 | 1 | 1 | 1 |
+| web_research | 3 | 1 | 1 | 1 |
+| web_read | 3 | 1 | 1 | 1 |
+| excel_research | 3 | 1 | 1 | 1 |
+| file_extract | 3 | 1 | 1 | 1 |
+| write_document | 3 | 1 | 1 | 1 |
+| code_explore | 3 | 1 | 1 | 1 |
+| send_email | 3 | 1 | 1 | 1 |
+| publish_page | 3 | 1 | 1 | 1 |
+| unpublish_page | 3 | 1 | 1 | 1 |
+| run_applescript | 3 | 1 | 1 | 1 |
+| read_ui_tree | 3 | 1 | 1 | 1 |
+| copy_file | 3 | 1 | 1 | 1 |
+| move_file | 3 | 1 | 1 | 1 |
+| calendar_add | 3 | 1 | 1 | 1 |
+| reminder_add | 3 | 1 | 1 | 1 |
+| math_research | 3 | 1 | 1 | 1 |
+| trash_file | 3 | 1 | 1 | 1 |
+| get_location | 1 | 1 | 0 | 0 |
+| calendar_list | 1 | 0 | 1 | 0 |
+| get_current_time | 1 | 0 | 0 | 1 |
+| clipboard_read | 1 | 1 | 0 | 0 |
+| clipboard_write | 1 | 0 | 1 | 0 |
+| notify_user | 1 | 0 | 0 | 1 |
+| media_download | 1 | 1 | 0 | 0 |
+| schedule_list | 1 | 0 | 1 | 0 |
+| schedule_delete | 1 | 0 | 0 | 1 |
+| cloud_consult | 1 | 1 | 0 | 0 |
+| register_skill | 1 | 0 | 1 | 0 |
+| skill:briefing | 3 | 1 | 1 | 1 |
+| skill:chart-report | 3 | 1 | 1 | 1 |
+| skill:deck | 3 | 1 | 1 | 1 |
+| skill:ingest | 3 | 1 | 1 | 1 |
+| skill:page | 3 | 1 | 1 | 1 |
+| skill:research | 3 | 1 | 1 | 1 |
+| prompt:investigate-first | 3 | 1 | 1 | 1 |
+| prompt:goal-ambiguity | 3 | 1 | 1 | 1 |
+| prompt:check-memory | 3 | 1 | 1 | 1 |
+| prompt:long-term-memory | 3 | 1 | 1 | 1 |
+| prompt:tool-preference | 3 | 1 | 1 | 1 |
+| prompt:no-permission-ask | 3 | 1 | 1 | 1 |
+| prompt:math | 3 | 1 | 1 | 1 |
+| prompt:charts | 3 | 1 | 1 | 1 |
+| prompt:apply-code-fix | 3 | 1 | 1 | 1 |
+| prompt:reply-language | 3 | 1 | 1 | 1 |
+| prompt:plain-conversation | 6 | 2 | 2 | 2 |
+lang zh 58 ja 58 en 54
+kind tool 127 playbook 21 no_tool 13 meta 9
+forbid 143 args 77 lookups 50 stubs 7 setup 57 max_steps 3:115 4:43 5:6 6:6
+all have why True

@@ -239,7 +239,10 @@ def _sp_known(provider_id: str):
         sp.env_name_for(provider_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="search provider not found")
-    entry = sp.get_provider(provider_id)
+    try:    # 严格读：文件读不出来是 503，不是「没有这一条」
+        entry = next((p for p in sp.load_providers(strict=True) if p["id"] == provider_id), None)
+    except OSError as e:
+        raise _sp_save_failed(e)
     if entry is None:
         raise HTTPException(status_code=404, detail="search provider not found")
     return entry
@@ -533,7 +536,10 @@ async def list_api_tools(request: Request):
             "auth_env": auth.get("env") or None,
             "auth_header": auth.get("header") or None,
             "auth_format": auth.get("format") or None,
-            "has_secret": bool(auth.get("env")) and bool(factory.read_secret(str(auth.get("env")))),
+            # 保留变量（邮件密码 / 服务密钥…）连「是否已设」都不回：一律 False、根本不读
+            "has_secret": (bool(auth.get("env"))
+                           and not factory.is_reserved_secret_name(auth.get("env"))
+                           and bool(factory.read_secret(str(auth.get("env"))))),
             "requires_approval": bool(ra) if ra is not None else method in factory._MUTATING,
             # Old hand-written declarations accept truthy/falsy scalar values;
             # expose the same effective override as _ApiCore, with a stable type.
@@ -563,7 +569,19 @@ async def _save_api_tool_impl(request: Request, decl: dict,
     if secret and decl.get("auth"):
         from ..utils.secrets_lock import SECRETS_FILE_LOCK
         with SECRETS_FILE_LOCK:   # 与搜索 API / 邮件设置共用：write_secret 是读改写
-            factory.write_secret(str(decl["auth"]["env"]), secret)
+            try:
+                factory.write_secret(str(decl["auth"]["env"]), secret)
+            except (OSError, UnicodeDecodeError) as e:
+                # 现有密钥文件读不了 / 新文件写不进：write_secret 不动原文件。与搜索 API、邮件设置
+                # 同口径回 503；只记异常类型（UnicodeDecodeError 的文本会带出文件里的字节值）。
+                # UnicodeDecodeError 是 ValueError 的子类，必须排在下面那条之前。
+                print(f"[APITools] ⚠️ 密钥落盘失败: {type(e).__name__}")
+                raise HTTPException(status_code=503, detail="密钥文件暂时无法读写，未保存")
+            except ValueError:
+                # 名字或值的格式被 write_secret 拒绝（换行 / 空白 / `=`）；文案固定，不带原文
+                raise HTTPException(
+                    status_code=400,
+                    detail="密钥或变量名格式不合法：密钥不能含换行，变量名不能含空格或 =")
     user_dir = factory.user_decl_dir()
     user_dir.mkdir(parents=True, exist_ok=True)
     (user_dir / f"{decl['name']}.yaml").write_text(
@@ -669,7 +687,8 @@ async def list_registrations(request: Request):
         payload = item.get("payload") or {}
         auth = payload.get("auth") or {}
         if item.get("kind") == "api_tool" and auth.get("env"):
-            item = {**item, "has_secret": bool(factory.read_secret(str(auth["env"])))}
+            item = {**item, "has_secret": (not factory.is_reserved_secret_name(auth["env"])
+                                           and bool(factory.read_secret(str(auth["env"]))))}
         items.append(item)
     return {"status": True, "registrations": items}
 

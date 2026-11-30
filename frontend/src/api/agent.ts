@@ -78,16 +78,20 @@ function buildChatForm(params: ChatRequestParams): FormData {
 /** 受理冲突（409）：会话已有排队/运行中的轮次,或决议/恢复的目标态不存在。 */
 export class TurnConflictError extends Error {
   reason: string
-  constructor(reason: string) {
+  /** 409 体里服务端给用户看的说明（如 card_confirmation_required 的 message）；没给则 undefined。 */
+  serverMessage?: string
+  constructor(reason: string, serverMessage?: string) {
     super(reason)
     this.reason = reason
+    this.serverMessage = serverMessage
   }
 }
 
 async function acceptedOrConflict(res: Response): Promise<TurnAccepted> {
   if (res.status === 409) {
-    const body = (await res.json().catch(() => ({}))) as { reason?: string }
-    throw new TurnConflictError(body.reason ?? "conflict")
+    const body = (await res.json().catch(() => ({}))) as { reason?: unknown; message?: unknown }
+    const message = typeof body.message === "string" && body.message.trim() ? body.message : undefined
+    throw new TurnConflictError(typeof body.reason === "string" ? body.reason : "conflict", message)
   }
   if (!res.ok) throw new HttpError(res.status)
   return res.json()
@@ -105,12 +109,14 @@ export async function submitTurn(
   return acceptedOrConflict(res)
 }
 
-/** 审批决议（202 受理即返）：结果经事件流回来（resumed → … → turn_ended）。 */
-export async function submitApproval(sessionId: string, approve: boolean, expectedTurnId?: string, expectedApprovalSeq?: number): Promise<TurnAccepted> {
+/** 审批决议（202 受理即返）：结果经事件流回来（resumed → … → turn_ended）。
+ *  cardAck：决议来自看着审批卡（含 preview 行）的批准；只在批次含 card_only 调用时传 true，
+ *  否则请求体与旧版逐字节相同（不发 card_ack 键）。PROTOCOL.md「仅卡片批准」。 */
+export async function submitApproval(sessionId: string, approve: boolean, expectedTurnId?: string, expectedApprovalSeq?: number, cardAck = false): Promise<TurnAccepted> {
   const res = await fetch(`${BASE_URL}/api/v1/chat/${sessionId}/turns/approval`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ approve, expected_turn_id: expectedTurnId, expected_approval_seq: expectedApprovalSeq }),
+    body: JSON.stringify({ approve, expected_turn_id: expectedTurnId, expected_approval_seq: expectedApprovalSeq, ...(cardAck ? { card_ack: true } : {}) }),
   })
   return acceptedOrConflict(res)
 }

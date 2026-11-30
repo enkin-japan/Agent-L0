@@ -77,6 +77,9 @@ class _MemorySecrets:
     def write_secret(self, env_name, value):
         self.values[env_name] = value
 
+    def delete_secret(self, env_name):
+        self.values.pop(env_name, None)
+
 
 @pytest.fixture(autouse=True)
 def _isolate_mail_settings(tmp_path):

@@ -190,7 +190,9 @@ extension ChatMessage {
                         last.thoughts = thoughts
                         out.append(last)
                     }
-                } else if let content = msg.content, !content.isEmpty {
+                } else if let raw = msg.content, !raw.isEmpty {
+                    // build 87 S7：护栏终止说明带 notice → 按界面语言重渲染；渲染不了用后端原文
+                    let content = StepText.notice(msg.notice) ?? raw
                     if let lastStepIndex, responseIndex < lastStepIndex, responseIndex != lastTextIndex {
                         out.append(.note(content, thoughts: msg.thoughts))
                     } else {
@@ -507,6 +509,44 @@ enum StepText {
         "media.downloading": "正在下载媒体",
     ]
 
+    /// build 87 S7：护栏终止说明 / 检索附注 / 步骤失败原因的代号 → 中文模板。必须与
+    /// backend/framework/agents/notice_codes.py 的 NOTICE_TEMPLATES 逐字相同（同一测试文件
+    /// backend/tests/test_notice_codes.py 三方对齐：后端表 == 本表、L10n.table 有 ja/en 且占位符一致）。
+    static let noticeTemplates: [String: String] = [
+        "abort.context_ceiling": "上下文已达模型上限（{tokens} / 上限 {limit} token，生成预留 {reserve}），本轮已停止。可以试试：①新开会话继续；②把任务拆小分别发起；③减少大输出工具的连续调用。",
+        "abort.retrieval_incomplete": "知识库检索尚未完成，未取得所需资料的有效证据，因此暂时无法根据你的资料回答。请稍后重试或检查知识库与计算端连接；本轮未用模拟数据补答。",
+        "abort.sub_generations_reached": "子调研生成已达预算上限（{max} 次），任务终止。本轮主循环 {iterations} 次、子调研生成 {sub_generations} 次。可以试试：①减少调研类工具的连续调用；②把任务拆小分别发起。",
+        "abort.sub_generations_near": "子调研生成接近预算上限（{max} 次），且未能据已收集的材料作答，任务终止。本轮主循环 {iterations} 次、子调研生成 {sub_generations} 次。可以试试：①减少调研类工具的连续调用；②把任务拆小分别发起。",
+        "abort.repetition": "模型连续两次陷入重复输出，本轮已停止。",
+        "abort.runaway_call": "多次生成工具调用参数失控（超长复读），已终止本次任务。可以试试：①把需求拆成几件更小的事分别发起；②如果涉及长文本，让我分段处理。",
+        "abort.parse_loop": "多次未能解析要调用的工具格式，已终止本次任务。可以试试：①原样重发一次；②把需求说得更简单具体些；③把任务拆成几个更小的步骤分别提出。",
+        "abort.max_iterations": "任务在 {max} 次主循环迭代内未能收敛，已终止。可以试试：①把任务拆成几个更小的目标分别发起；②缩小范围（只处理一部分）；③告诉我可以跳过哪些环节。",
+        "abort.max_iterations_sub_generations": "任务在 {max} 次主循环迭代内未能收敛（期间另有子调研生成 {sub_generations} 次），已终止。可以试试：①把任务拆成几个更小的目标分别发起；②缩小范围（只处理一部分）；③告诉我可以跳过哪些环节。",
+        "note.retrieval_incomplete": "知识库检索尚未完成，未取得所需资料的有效证据，因此暂时无法根据你的资料回答。请稍后重试或检查知识库与计算端连接；本轮未用模拟数据补答。",
+        "step.iteration_budget": "本步在 {max} 次迭代内未完成",
+    ]
+
+    /// notice 各项之间的连接符（与后端 notice_codes.NOTICE_JOINER 相同）。
+    static let noticeJoiner = "\n\n"
+
+    /// 单个护栏代号 + 参数 → 当前语言文本；代号未知 / 参数缺键或类型不对 → nil。
+    static func notice(code: String, args: [String: JSONValue]) -> String? {
+        guard let zh = noticeTemplates[code] else { return nil }
+        return fill(L(zh), args)
+    }
+
+    /// 助手消息的 notice 列表 → 当前语言全文。**每一项**都渲染得出才返回（按序、同一连接符）；
+    /// 空列表 / 任一项不认识或缺参 → nil，调用方显示后端 content 原文（不混拼半本地化文本）。
+    static func notice(_ items: [MessageNotice]?) -> String? {
+        guard let items, !items.isEmpty else { return nil }
+        var parts: [String] = []
+        for item in items {
+            guard let text = notice(code: item.code, args: item.args) else { return nil }
+            parts.append(text)
+        }
+        return parts.joined(separator: noticeJoiner)
+    }
+
     /// 工具注册名 → 中文显示名（覆盖 backend/framework/mcp/tools/ 的全部注册名，同一测试核对）。
     /// 表里没有的（API 工具等动态注册名）回退原始工具名。
     static let toolNames: [String: String] = [
@@ -625,8 +665,13 @@ enum StepText {
 
     /// 直播步骤的详情：带进度代号的执行中步骤按当前语言重渲染（后端 detail 原样拼在后面，
     /// 与归约器「label · detail」同形）；渲染不了就用归约器存下的后端原文。
+    /// 失败的计划步（build 87 S7）：step_failed 的 code/args 走护栏代号表，渲染不了同样回退。
     static func detail(_ step: NormalizedStep) -> String {
-        guard let p = step.progress, let text = progress(code: p.code, args: p.args) else {
+        guard let p = step.progress else { return step.detail }
+        let rendered = step.kind == "plan"
+            ? notice(code: p.code, args: p.args)
+            : progress(code: p.code, args: p.args)
+        guard let text = rendered else {
             return step.detail
         }
         return [text, p.detail].filter { !$0.isEmpty }.joined(separator: " · ")

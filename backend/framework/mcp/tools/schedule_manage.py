@@ -108,7 +108,7 @@ class ScheduleUpdateTool(BaseTool):
 
     parameters = {
         "properties": {
-            "schedule_id": {"type": "string", "description": "Target task id (from schedule_list)."},
+            "schedule_id": {"type": "string"},
             "name": {"type": "string", "description": "New title (optional)."},
             "prompt": {"type": "string", "description": "New run instruction (optional)."},
             "spec": _SPEC_SCHEMA_UPDATE,

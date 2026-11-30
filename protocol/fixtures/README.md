@@ -70,6 +70,8 @@ web(vitest)与原生 app(XCTest)各自实现 `reduce(state, event)`,**读取同�
 | `015-cancelled-execution-receipts` | 工具返回后取消，模型上下文回滚但执行事实保留，参数省略如实标注 |
 | `016-task-retry-inputs` | 重试保留输入及审批；history.json 锁定成功替换展示、失败保留旧版与所有尝试下标 |
 | `018-tool-progress-code` | **进度事件带稳定代号**（build 84）：`tool_progress` 的 additive 字段 `code`/`args` 穿过两端归约器不被吞，终态 `detail` 仍是后端原文（与界面语言无关）。守卫夹具，详见 `018-tool-progress-code.md` |
+| `019-approval-preview-card-only` | **审批批次带预览行与只认卡标记**（build 86 行为，build 87 S9 补守卫）：`pending_tools` 条目的 additive 字段 `preview`（`[{key,value}]`，正文保留换行）与 `card_only` 穿过两端归约器原样进终态，不带的条目不多键；录制于批准并正常收尾的一轮、在 `awaiting_approval` 后截断。守卫夹具，详见 `019-approval-preview-card-only.md` |
+| `020-guardrail-notice-code` | **护栏终止说明 / 步骤失败原因带稳定代号**（build 87 S7）：熔断轮助手消息的 additive 字段 `notice` 随 response 原样进 transcript（`content` 不变）；`step_failed` 的 `code`/`args` 不进公共形状，`detail` 仍是 `reason` 原文。守卫夹具，详见 `020-guardrail-notice-code.md` |
 
 ## 为什么 005/006 建在 002(暂停态)而不是 001(完整轮)上
 

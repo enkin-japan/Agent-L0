@@ -22,13 +22,14 @@ import json
 import os
 import re
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import approval_policy, context_guard, events, step_compaction
 from .engine import DEFAULT_MAX_TOKENS
 from .journal import TurnJournal
 from .task_state import TaskState, call_fingerprint
 from . import tool_disclosure
+from ..agents import notice_codes
 from ..memory.session import ChatSession, DEFAULT_SYSTEM_PROMPT
 from ..memory.compactor import (compact_tool_observations, compact_tool_observations_detailed,
                                 resolve_summary_calibration)
@@ -208,7 +209,7 @@ UPDATE_PLAN_SCHEMA = {
             "steps": {"type": "array", "items": {"type": "string"},
                       "description": "Step titles for op=replace (one short sentence each)"},
             "title": {"type": "string", "description": "Step title for op=add"},
-            "position": {"type": "integer", "description": "Insert position for op=add (defaults to appending at the end)"},
+            "position": {"type": "integer", "description": "Insert position for op=add"},
             "step_id": {"type": "integer", "description": "Target step id for op=remove"},
             "order": {"type": "array", "items": {"type": "integer"},
                       "description": "Complete permutation of step ids for op=reorder"},
@@ -1335,10 +1336,12 @@ class Orchestrator:
                       f"{fold_compacted} 条观察，{fold_before:,} → {fold_after:,} token"
                       f"（ceiling {limits.ceiling:,}）")
             if level == "ceiling":
-                msg = (f"上下文已达模型上限（{m.tokens:,} / 上限 {limits.limit:,} token，"
-                       f"生成预留 {guard_cfg.reserve:,}），本轮已停止。可以试试：①新开会话继续；"
-                       "②把任务拆小分别发起；③减少大输出工具的连续调用。")
-                session.add_assistant_message(content=msg)
+                # 千分位数字以字符串传（客户端原样代入，与中文 content 同形）
+                _notice = [notice_codes.notice_item(
+                    "abort.context_ceiling", tokens=f"{m.tokens:,}", limit=f"{limits.limit:,}",
+                    reserve=f"{guard_cfg.reserve:,}")]
+                msg = notice_codes.render_notice(_notice)
+                session.add_assistant_message(content=msg, notice=_notice)
                 session.set_activity("已终止（上下文达模型上限）", phase="done")
                 events.emit("turn_abort", session=session.session_id,
                             reason=context_guard.ABORT_REASON, **_detail(m, level),
@@ -1413,13 +1416,25 @@ class Orchestrator:
             if not retrieval.unresolved:
                 return response
             metrics["retrieval_incomplete"] = True
-            return response + "\n\n" + retrieval.explanation()
+            return response + notice_codes.NOTICE_JOINER + retrieval.explanation()
+
+        def _abort_message(*items: Dict[str, Any]) -> str:
+            """熔断出口的说明落进会话（A1）：终止说明 + 未决检索附注（如有）→ notice 列表，
+            content 由同一列表按代号表渲染（build 87 S7），返回 content。"""
+            _items = list(items)
+            if retrieval.unresolved:
+                metrics["retrieval_incomplete"] = True
+                _items.append(notice_codes.notice_item("note.retrieval_incomplete"))
+            _text = notice_codes.render_notice(_items)
+            session.add_assistant_message(content=_text, notice=_items)
+            return _text
 
         def _retrieval_incomplete() -> Dict[str, Any]:
             # Provisional-generation path only (no tool calls after one REPAIR_NOTE
             # nudge): do not retain the discarded draft/thoughts in the transcript.
-            text = retrieval.explanation()
-            session.add_assistant_message(content=text)
+            _notice = [notice_codes.notice_item("abort.retrieval_incomplete")]
+            text = notice_codes.render_notice(_notice)
+            session.add_assistant_message(content=text, notice=_notice)
             session.set_activity("检索未完成", phase="done")
             _stamp_turn_stats()
             _exit_audit()
@@ -1494,20 +1509,16 @@ class Orchestrator:
             persistable_messages，只放在返回值 response 里用户就什么都看不到。"""
             _n = turn_usage.get("sub_generations", 0)
             # 余量不足而强制作答又失败（A2）时尚未真到上限：如实说「接近」，不谎称已达
-            _head = (f"子调研生成已达预算上限（{self.max_sub_generations} 次）"
-                     if _n >= self.max_sub_generations else
-                     f"子调研生成接近预算上限（{self.max_sub_generations} 次），且未能据已收集的材料作答")
+            _code = ("abort.sub_generations_reached" if _n >= self.max_sub_generations
+                     else "abort.sub_generations_near")
             _stamp_turn_stats()
             events.emit("turn_abort", session=session.session_id,
                         reason="max_sub_generations",
                         sub_generations=_n)
             _exit_audit()
-            msg = _with_retrieval_note(
-                f"{_head}，任务终止。"
-                f"本轮主循环 {session.carried_iterations + iterations} 次、"
-                f"子调研生成 {_n} 次。"
-                "可以试试：①减少调研类工具的连续调用；②把任务拆小分别发起。")
-            session.add_assistant_message(content=msg)
+            msg = _abort_message(notice_codes.notice_item(
+                _code, max=self.max_sub_generations,
+                iterations=session.carried_iterations + iterations, sub_generations=_n))
             session.set_activity("已终止（子调研生成达预算上限）", phase="done")
             return {
                 "status": "warning",
@@ -1676,8 +1687,9 @@ class Orchestrator:
                 channel = str(rep.get("channel") or "content")
                 repetition_hits += 1
                 if repetition_hits >= 2:
-                    msg = "模型连续两次陷入重复输出，本轮已停止。"
-                    session.add_assistant_message(content=msg)
+                    _notice = [notice_codes.notice_item("abort.repetition")]
+                    msg = notice_codes.render_notice(_notice)
+                    session.add_assistant_message(content=msg, notice=_notice)
                     session.set_activity("已终止（模型连续两次陷入重复输出）", phase="done")
                     events.emit("turn_abort", session=session.session_id,
                                 reason="repetition_guard", channel=channel)
@@ -1736,11 +1748,7 @@ class Orchestrator:
                         events.emit("turn_abort", session=session.session_id, reason="runaway_call")
                         _exit_audit()
                         # 说明落进会话（与 A1 同理）：失控产出本就整体丢弃、未进 history，这里不会重复
-                        _msg = _with_retrieval_note(
-                            "多次生成工具调用参数失控（超长复读），已终止本次任务。"
-                            "可以试试：①把需求拆成几件更小的事分别发起；"
-                            "②如果涉及长文本，让我分段处理。")
-                        session.add_assistant_message(content=_msg)
+                        _msg = _abort_message(notice_codes.notice_item("abort.runaway_call"))
                         return {
                             "status": "warning",
                             "response": _msg,
@@ -2036,11 +2044,7 @@ class Orchestrator:
                     events.emit("turn_abort", session=session.session_id, reason="parse_loop")
                     _exit_audit()
                     # 说明落进会话（与 A1 同理）：此前 history 里只有坏调用与解析错误回执，没有说明文字
-                    _msg = _with_retrieval_note(
-                        "多次未能解析要调用的工具格式，已终止本次任务。"
-                        "可以试试：①原样重发一次；②把需求说得更简单具体些；"
-                        "③把任务拆成几个更小的步骤分别提出。")
-                    session.add_assistant_message(content=_msg)
+                    _msg = _abort_message(notice_codes.notice_item("abort.parse_loop"))
                     return {
                         "status": "warning",
                         "response": _msg,
@@ -2255,14 +2259,14 @@ class Orchestrator:
                     sub_generations=_sub_gens)
         # 如实说明预算烧在哪：主循环之外另有多少子调研生成，用户据此才知道
         # 该拆任务还是该少调研（子生成有自己的保险丝,这里只如实附注）。
-        _budget_detail = (f"（期间另有子调研生成 {_sub_gens} 次）" if _sub_gens else "")
+        # 带附注的句子是独立模板（可选句段不以预渲染片段进 args）
         _exit_audit()
         # A1：说明落进会话（turn_runner 落盘/下发只取 persistable_messages）
-        _msg = _with_retrieval_note(
-            f"任务在 {self.max_total_iterations} 次主循环迭代内未能收敛{_budget_detail}，已终止。"
-            "可以试试：①把任务拆成几个更小的目标分别发起；②缩小范围（只处理一部分）；"
-            "③告诉我可以跳过哪些环节。")
-        session.add_assistant_message(content=_msg)
+        _msg = _abort_message(
+            notice_codes.notice_item("abort.max_iterations_sub_generations",
+                                     max=self.max_total_iterations, sub_generations=_sub_gens)
+            if _sub_gens else
+            notice_codes.notice_item("abort.max_iterations", max=self.max_total_iterations))
         session.set_activity("已终止（主循环迭代达上限）", phase="done")
         return {
             "status": "warning",
@@ -2563,13 +2567,18 @@ class Orchestrator:
                                 tracker: List[str],
                                 parse_errors: Dict[str, int],
                                 *, journal: TurnJournal,
-                                retrieval: Optional[RetrievalEvidence] = None
+                                retrieval: Optional[RetrievalEvidence] = None,
+                                approval_recheck: Optional[Callable[[int, Dict[str, Any]],
+                                                                    Optional[Dict[str, Any]]]] = None
                                 ) -> List[Dict[str, Any]]:
         """
         执行一批物理调用，保持响应与调用一一对应（按原序返回）。
         并发策略（T2-4）：连续的 concurrency-safe 只读调用并发执行（asyncio.gather），
         非安全/有副作用调用逐个串行；串行调用前先冲刷已积压的安全批，保证跨类别的执行顺序。
         解析错误与重复调用在本层就地生成响应、不进入执行（不占并发名额）。
+        approval_recheck(idx, call)（批准后恢复用）：紧贴每个调用执行前复核，此前同批的有副作用
+        调用都已执行完；返回观察即代替执行（不执行、不登记指纹、不发 tool_started/result），
+        后续调用照常执行。
         """
         by_idx: Dict[int, Dict[str, Any]] = {}
         safe_batch: List[tuple] = []  # 积压的只读安全调用：(idx, call, call_id)
@@ -2602,6 +2611,19 @@ class Orchestrator:
 
             name = call.get("name")
             args = call.get("arguments", {})
+
+            # [批准后复核] 放在指纹登记之前（被拦的调用不登记指纹）。有副作用的调用先冲刷
+            # 积压的并发安全批，复核看到的是此前所有调用都执行完之后的状态。并发安全的调用
+            # 自己复核前不冲刷：它前面积压的也只有并发安全的调用，其中 render_chart 这类
+            # 「安全但非只读」的会写文件，今天没有哪个审批预览依赖这类效果（已知残留，见
+            # docs/plans/2026-11-17-build87-backlog-wave.md §4.5）。
+            if approval_recheck is not None:
+                if not self.registry.is_concurrency_safe(name, args):
+                    await flush_safe_batch()
+                held = approval_recheck(idx, call)
+                if held is not None:
+                    by_idx[idx] = held
+                    continue
 
             # A delivery always waits for the retrievals queued before it in this
             # batch (RAG and render_chart are both concurrency-safe): serialize, do
@@ -2805,9 +2827,10 @@ class Orchestrator:
             return
         task.fail_current(f"Iteration budget exhausted ({self.react_max_steps} iterations without completion)")
         session.push_activity("note", "步骤受阻，调整策略", step["title"])
+        # reason 由代号表渲染（build 87 S7），另附扁平 code / args 供客户端按界面语言重渲染
         journal.emit("step_failed", {
             "title": step["title"],
-            "reason": f"iteration budget exhausted ({self.react_max_steps})",
+            **notice_codes.step_failure("step.iteration_budget", max=self.react_max_steps),
         })
         title_key = step["title"].strip().lower()
         fail_count = task.step_failures.get(title_key, 0)
@@ -2844,46 +2867,41 @@ class Orchestrator:
         })
 
     # ---------- 审批决议恢复 ----------
-    def _recheck_approved_batch(self, session: ChatSession, pending_calls: List[Dict[str, Any]],
-                                card_meta: Optional[List[Dict[str, Any]]],
-                                journal: TurnJournal) -> Dict[int, Dict[str, Any]]:
-        """批准后、执行前的复核。返回 {序号: 代替执行的观察}（这些调用不执行）。
+    def _recheck_approved_call(self, session: ChatSession, call: Dict[str, Any],
+                               meta: Dict[str, Any],
+                               policy: Any) -> Optional[Dict[str, Any]]:
+        """批准后的单个调用复核，紧贴该调用执行之前（同批更早的调用都已执行完）。
+        返回代替执行的观察（该调用不执行），或 None（放行）。
 
         B2：卡上没列的调用（挂起时不需审批）若此刻需要审批（例如期间工具被重扫注册），
             不执行——用户没看过它。
-        B3：卡上带预览的调用重算预览；异常或与显示的不同（例如联系人地址改了）就不执行——
-            批准的是卡上显示的内容，不是此刻的内容。
-        记录缺失或与批次对不上 → 全部按「卡外」处理（fail-closed：需审批的一律不执行）。"""
-        if not isinstance(card_meta, list) or len(card_meta) != len(pending_calls):
-            card_meta = [{"on_card": False, "preview": None}] * len(pending_calls)
-        policy = self._approval_policy_for(journal)
-        held: Dict[int, Dict[str, Any]] = {}
-        for i, (c, meta) in enumerate(zip(pending_calls, card_meta)):
-            if c.get("type") == "error":
-                continue
-            name, args = c.get("name"), c.get("arguments") or {}
-            if not meta.get("on_card"):
-                if self._gate_requires_approval(name, args, policy):
-                    events.emit("approval_offcard_held", session=session.session_id, tool=name)
-                    held[i] = {"name": name, "_failed": True, "_safe": True, "response": (
-                        f"System Error: '{name}' was NOT executed: it needs the user's approval "
-                        "but was not shown on the approval card the user confirmed. Call it "
-                        "again so it gets its own approval card.")}
-                continue
-            shown = meta.get("preview")
-            if shown:
-                fn = getattr(self.registry, "approval_preview", None)
-                try:
-                    now = fn(name, args) if callable(fn) else None
-                except Exception:
-                    now = None
-                if now != shown:
-                    events.emit("approval_preview_changed", session=session.session_id, tool=name)
-                    held[i] = {"name": name, "_failed": True, "_safe": True, "response": (
-                        f"System Error: '{name}' was NOT executed: the details shown to the user "
-                        "for approval have changed since (for example a setting it depends on was "
-                        "edited), so nothing was done. Call it again to get a fresh approval card.")}
-        return held
+        B3：卡上带预览的调用重算预览；异常或与显示的不同（例如联系人地址改了，包括被同批
+            更早的已批准调用改了）就不执行——批准的是卡上显示的内容，不是此刻的内容。"""
+        if call.get("type") == "error":
+            return None
+        name, args = call.get("name"), call.get("arguments") or {}
+        if not meta.get("on_card"):
+            if self._gate_requires_approval(name, args, policy):
+                events.emit("approval_offcard_held", session=session.session_id, tool=name)
+                return {"name": name, "_failed": True, "_safe": True, "response": (
+                    f"System Error: '{name}' was NOT executed: it needs the user's approval "
+                    "but was not shown on the approval card the user confirmed. Call it "
+                    "again so it gets its own approval card.")}
+            return None
+        shown = meta.get("preview")
+        if shown:
+            fn = getattr(self.registry, "approval_preview", None)
+            try:
+                now = fn(name, args) if callable(fn) else None
+            except Exception:
+                now = None
+            if now != shown:
+                events.emit("approval_preview_changed", session=session.session_id, tool=name)
+                return {"name": name, "_failed": True, "_safe": True, "response": (
+                    f"System Error: '{name}' was NOT executed: the details shown to the user "
+                    "for approval have changed since (for example a setting it depends on was "
+                    "edited), so nothing was done. Call it again to get a fresh approval card.")}
+        return None
 
     async def resume_after_approval(self, session: ChatSession, approved: bool, *,
                                     journal: TurnJournal,
@@ -2914,13 +2932,19 @@ class Orchestrator:
                 session.carried_turn_stats.get("no_task_calls") or [])
             # 批准的敏感调用同样经账本发事件（修复旧实现漏发 tool_started/result 的洞）
             retrieval = RetrievalEvidence(session.carried_turn_stats.get("retrieval_evidence"))
-            held = self._recheck_approved_batch(session, pending_calls, card_meta, journal)
-            runnable = [c for i, c in enumerate(pending_calls) if i not in held]
-            ran = await self._execute_physical(session, runnable, tracker, {},
-                                               journal=journal, retrieval=retrieval)
-            ran_iter = iter(ran)
-            responses = [held[i] if i in held else next(ran_iter)
-                         for i in range(len(pending_calls))]
+            # 复核逐个调用、紧贴执行前做（不是整批事前一次）：同批更早的已批准调用可能改了
+            # 后面调用的预览（例如 shell 改了发信设置）。记录缺失或与批次对不上 → 全部按
+            # 「卡外」处理（fail-closed：需审批的一律不执行）。
+            if not isinstance(card_meta, list) or len(card_meta) != len(pending_calls):
+                card_meta = [{"on_card": False, "preview": None}] * len(pending_calls)
+            policy = self._approval_policy_for(journal)
+
+            def _recheck(idx: int, call: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+                return self._recheck_approved_call(session, call, card_meta[idx], policy)
+
+            responses = await self._execute_physical(session, pending_calls, tracker, {},
+                                                     journal=journal, retrieval=retrieval,
+                                                     approval_recheck=_recheck)
             session.carried_turn_stats["retrieval_evidence"] = retrieval.checkpoint()
             if task is None:
                 session.carried_turn_stats["no_task_calls"] = tracker

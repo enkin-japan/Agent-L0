@@ -91,7 +91,7 @@ ingestion:                  # 摄入解析层：非原生模态进模型前的�
   parse_max_chars: 12000    # 单文件解析文本注入上限（超出截断，余量用 file_extract 回源）
   text_inline_max_chars: 4000  # 纯文本内联上限，超出转懒登记；代码一律懒登记不内联
 
-web_search:                 # 联网调查（受限沙箱）：需本机 SearXNG，离线则 web_research 不注册
+web_search:                 # 联网调查（受限沙箱）：SearXNG 在线或已配置搜索 API 才注册 web_research（装配时判一次）
   searxng_url: "http://127.0.0.1:8080"  # 本机 SearXNG（须在 settings.yml 开启 json 输出）
   timeout: 15               # 单次搜索/抓取的 HTTP 超时（秒）
   max_results: 8            # web_search 返回候选上限

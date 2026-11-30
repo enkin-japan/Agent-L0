@@ -40,6 +40,7 @@ canary 只在声明了探针时才挂到合成类上——巡检的纳入判据�
 """
 import os
 import re
+import secrets
 import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -47,6 +48,12 @@ from typing import Any, Dict, List, Optional, Tuple
 import yaml
 
 from ..base import BaseTool
+# 保留变量名的唯一出处：各自模块的常量（两者顶层都不 import 本模块，无循环）。
+from ...agents.search_providers import SECRET_PREFIX as _SEARCH_SECRET_PREFIX
+from ...mail.settings import SECRET_NAME as _MAIL_SECRET_NAME
+# 后端进程（及其依赖）当凭据读的环境变量名：AGENT/INFER/RAG/RAG_COMPUTE 服务密钥 +
+# GIT_TOKEN / HF_TOKEN / BENCH_KEY（shell_exec 剔环境用的同一份名单）。
+from .shell_exec import _SECRET_ENV_NAMES as _BACKEND_CREDENTIAL_ENV_NAMES
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
@@ -87,19 +94,118 @@ def read_secret(env_name: str) -> str:
     return ""
 
 
-def write_secret(env_name: str, value: str) -> None:
-    """upsert 一条密钥（建目录、去重旧行、写回后 chmod 0600）。"""
-    path = secrets_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines: List[str] = []
+#: 云端顾问缺省的两个密钥变量（config.yaml cloud.providers[].key_env；cloud/advisor.py 从
+#: os.environ 读来当 Bearer / x-api-key）。没有代码常量，字面量写在这里；config 里实际配的
+#: key_env 另在判断时现读（_configured_cloud_key_envs），改了名字也覆盖得到。
+_CLOUD_DEFAULT_KEY_ENVS = frozenset({"CLOUD_OPENAI_API_KEY", "CLOUD_ANTHROPIC_API_KEY"})
+
+#: 别的模块 / 后端进程自己的密钥变量名：声明的 auth.env 不得点名它们——否则一份注册
+#: （auth.env=MAIL_SMTP_PASSWORD + 外部 endpoint）就能把它当认证头发出去。read_secret 先读
+#: os.environ，所以进程环境里的服务密钥与 secrets 文件里的同样要挡。
+RESERVED_SECRET_NAMES = (frozenset({_MAIL_SECRET_NAME}) | _BACKEND_CREDENTIAL_ENV_NAMES
+                         | _CLOUD_DEFAULT_KEY_ENVS)
+RESERVED_SECRET_PREFIXES: Tuple[str, ...] = (_SEARCH_SECRET_PREFIX,)
+
+
+def _configured_cloud_key_envs() -> set:
+    """config.yaml 里云端顾问实际配置的 key_env（大写）。读不到 = 空集（缺省两个已静态保留）。"""
+    from ...utils.config_loader import load_section
     try:
-        lines = [l for l in path.read_text(encoding="utf-8").splitlines()
-                 if l.strip() and l.split("=", 1)[0].strip() != env_name]
+        return {str(p["key_env"]).strip().upper()
+                for p in (load_section("cloud").get("providers") or [])
+                if isinstance(p, dict) and str(p.get("key_env") or "").strip()}
+    except Exception:
+        return set()
+
+
+def is_reserved_secret_name(env_name: Any) -> bool:
+    """auth.env 是否点名了保留变量（邮件密码 / 搜索 API 密钥 / 后端服务密钥 / 云端顾问密钥）。
+    大小写与首尾空白都不放过。"""
+    name = str(env_name or "").strip().upper()
+    return (name in RESERVED_SECRET_NAMES or name.startswith(RESERVED_SECRET_PREFIXES)
+            or name in _configured_cloud_key_envs())
+
+
+#: str.splitlines() 认的全部行界——read_secret 按它切文件，值里混进任何一个都能多出一行
+_LINE_BREAK_RE = re.compile("[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
+
+
+def _check_secret_name(env_name: Any) -> None:
+    """名字：非空字符串、不含 `=`、不含任何空白（空白含全部行界）。报错不回显名字。"""
+    if (not isinstance(env_name, str) or not env_name or "=" in env_name
+            or any(c.isspace() for c in env_name)):
+        raise ValueError("secret name must be a non-empty string without '=', whitespace "
+                         "or line breaks")
+
+
+def _line_names(line: str, env_name: str) -> bool:
+    return line.split("=", 1)[0].strip() == env_name
+
+
+def _write_lines_atomic(path: Path, lines: List[str]) -> None:
+    """原子替换密钥文件：同目录临时文件（创建即 0600、O_EXCL）→ 写 → fsync → os.replace。
+    任何一步失败：删掉临时文件、原文件一字节不动。最终文件恒为 0600（与 umask 无关）。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = ("\n".join(lines) + "\n").encode("utf-8") if lines else b""
+    tmp = path.parent / f".{path.name}.{secrets.token_hex(8)}.tmp"
+    fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0),
+                 0o600)
+    try:
+        try:
+            os.fchmod(fd, 0o600)          # umask 只会减位；这里钉死恰好 0600
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
+    try:                                  # 目录项落盘（尽力而为，失败不影响已完成的替换）
+        dfd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
     except OSError:
         pass
+
+
+def _read_lines(path: Path) -> List[str]:
+    """现有密钥文件的行；文件不存在 = 空。其他读错误照抛——读不全就写回会丢掉别的密钥。"""
+    try:
+        return path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+
+
+def write_secret(env_name: str, value: str) -> None:
+    """upsert 一条密钥（建目录、去重旧行、原子写回 0600 文件）。名字或值非法 → ValueError，
+    文件不动；报错文本绝不带值本身。"""
+    _check_secret_name(env_name)
+    if not isinstance(value, str) or _LINE_BREAK_RE.search(value):
+        raise ValueError("secret value must be a string without line breaks")
+    path = secrets_path()
+    lines = [l for l in _read_lines(path) if l.strip() and not _line_names(l, env_name)]
     lines.append(f"{env_name}={value}")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.chmod(path, 0o600)
+    _write_lines_atomic(path, lines)
+
+
+def delete_secret(env_name: str) -> None:
+    """删掉一条密钥的行（同一原子写路径）；其余行原样保留。名字不在 = 什么都不写（不报错）。
+    旧版「写空串 = 删除」留下的 `NAME=` 空值行照旧读作未设置，本函数也会把它删掉。
+    名字非法 → ValueError（同 write_secret）。"""
+    _check_secret_name(env_name)
+    path = secrets_path()
+    lines = _read_lines(path)
+    kept = [l for l in lines if not _line_names(l, env_name)]
+    if len(kept) != len(lines):
+        _write_lines_atomic(path, kept)
 
 
 def _validate(decl: Any) -> Optional[str]:
@@ -119,6 +225,9 @@ def _validate(decl: Any) -> Optional[str]:
     auth = decl.get("auth")
     if auth is not None and not (isinstance(auth, dict) and auth.get("env")):
         return "auth 缺 env（只写环境变量名，实值在 .env.local）"
+    if auth is not None and is_reserved_secret_name(auth.get("env")):
+        return (f"auth.env 不能用保留变量名 {str(auth.get('env')).strip()}"
+                "（邮件密码 / 搜索 API 密钥只归各自的设置页用）")
     params = decl.get("params") or {}
     if not isinstance(params, dict) or not isinstance(params.get("properties") or {}, dict):
         return "params 非法（需为含 properties 映射的 JSON Schema 片段）"
@@ -171,7 +280,11 @@ class _ApiCore:
         if self._secret_override is not None:
             return self._secret_override
         auth = self._decl.get("auth")
-        return read_secret(str(auth["env"])) if auth else ""
+        if not auth:
+            return ""
+        if is_reserved_secret_name(auth.get("env")):
+            return ""     # 纵深：绕过 _validate 的声明也拿不到保留密钥（fail closed → 不上架）
+        return read_secret(str(auth["env"]))
 
     def is_available(self) -> bool:
         auth = self._decl.get("auth")

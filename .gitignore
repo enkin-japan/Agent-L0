@@ -122,3 +122,6 @@ backend/benchmarks/model_eval/boundary_candidates.jsonl
 /crypto-copilot-plan.md
 /crypto-copilot-eval-20260829.md
 apple-app/releases/
+
+# 工具 / 剧本精简的选工具评测：缺省产物目录（正式结果另行归档到 benchmarks/data/）
+benchmarks/context_economy/toolsel/results/

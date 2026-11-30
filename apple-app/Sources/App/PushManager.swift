@@ -223,7 +223,7 @@ final class PushManager: NSObject, ObservableObject {
         case .approval(let tools):
             guard settings.notifApproval else { return }
             kindTag = "approval"
-            categoryId = cardOnly ? nil : Self.approvalCategoryId
+            categoryId = Self.approvalCategory(cardOnly: cardOnly)
             body = (level == "full" && !tools.isEmpty)
                 ? L("等待授权：") + tools.prefix(4).joined(separator: "、")
                 : L("有敏感操作等待你的授权")
@@ -274,9 +274,7 @@ final class PushManager: NSObject, ObservableObject {
             } catch let conflict as TurnConflictError {
                 // 通知按钮的批准从不带 card_ack：含只认卡操作（发邮件）的批次后端拒收，引导去 app
                 self.postPlain(title: "MacAgent",
-                               body: conflict.reason == "card_confirmation_required"
-                                   ? L("这项操作只能在 app 的审批卡上确认，请打开 app 查看后再决定。")
-                                   : L("这条审批已过期或已被处理，未生效。"))
+                               body: Self.approvalConflictMessage(reason: conflict.reason))
             } catch {
                 // 回程网络断（隧道没开等）：任务仍在等待，明确告知而不是静默吞掉
                 self.postPlain(title: "MacAgent",
@@ -473,5 +471,23 @@ extension PushManager: UNUserNotificationCenterDelegate {
                 break
             }
         }
+    }
+}
+
+// MARK: - 审批通知的纯判定（不碰 UserNotifications；原生测试从这里切到文件尾单编）
+
+extension PushManager {
+    /// 审批通知挂不挂可操作类别（允许 / 拒绝按钮）：批次含只认审批卡的调用（send_email）时
+    /// 不挂——通知上的「允许」只会换来 409，点开通知即进 app 看卡。
+    static func approvalCategory(cardOnly: Bool) -> String? {
+        cardOnly ? nil : approvalCategoryId
+    }
+
+    /// 通知按钮的决议被 409 拒收时的说明：只认卡批次（通知按钮从不带 card_ack）引导去 app，
+    /// 其余冲突按过期 / 已处理说明。
+    static func approvalConflictMessage(reason: String) -> String {
+        reason == "card_confirmation_required"
+            ? L("这项操作只能在 app 的审批卡上确认，请打开 app 查看后再决定。")
+            : L("这条审批已过期或已被处理，未生效。")
     }
 }

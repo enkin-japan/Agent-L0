@@ -177,6 +177,13 @@ def test_real_tools_naming_core_tool_does_not_drag_in_others():
     assert "run_applescript" not in got
 
 
+def test_real_tools_japanese_mail_request_routes_send_email():
+    """日语「发邮件」请求：send_email 要拿到完整声明（不止目录里的一句摘要）。"""
+    route = _real_routing()
+    got = route("友達にメールで送って誘ってください")
+    assert "send_email" in got, got
+
+
 def test_lexical_scores_bm25_prefers_rarer_terms():
     sc = td.lexical_scores("deck calendar", _corpus())
     assert sc["calendar_add"] > sc["deck_init"] > 0      # calendar 只一篇有 → idf 更高

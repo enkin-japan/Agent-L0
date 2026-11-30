@@ -389,9 +389,13 @@ external 态用户真的需要「接管重启」时上 3；再出现「崩溃自
   `registry.is_card_only` 的 except 分支、Swift 侧仅卡片推送无 category 与 409 文案。
 
 **记档补齐（不影响功能）**
-- build 85 阶段复审 m3–m5 与 build 86 阶段复审 m6：§6.5 的统计出自私有 CLI 日志、输出表未入库；
+- ~~build 85 阶段复审 m3–m5 与 build 86 阶段复审 m6：§6.5 的统计出自私有 CLI 日志、输出表未入库；
   「6 次首发全是 503」只列了 5 个时间戳；`start_retry_mutation/` 缺第二轮结果；§6.7「剧本正文 6.6K」
-  实测 6,758 字符。
+  实测 6,758 字符。~~ —— 2026-11-18 已补：统计表重跑入库（`benchmarks/colab_ops/assign_hist_output/`），
+  §6.5 更正为「10 次起机、7 次首发 503、其中 3 次同一调用内重试成功」；第二轮逐条结果文件当时未存，
+  README 写明、未重放；§6.7 改为实测值；build 85 m5 的三处过时注释已改。build 85 m3（搜索提供方文件读取
+  遇瞬时 `OSError` 也按损坏处理）是代码问题，并入 build 87 波 S9；m4（`benchmarks/build85_mutations/run_mutants.py`
+  判定前不跑基线、不核对红的是否目标用例）未改，仍是残留。
 - 彩排页面里的事实未逐条对来源核实；记忆召回的旧对话片段会出现在过程列表里；第一次彩排先走了
   `research` 剧本。
 
@@ -414,9 +418,66 @@ external 态用户真的需要「接管重启」时上 3；再出现「崩溃自
   （1.6G，本项目只用其中约 115M，其余属别的项目）。
 - `docs/plans/demo-20261111/` 的展示剧本与彩排页面是否留在仓库，待定。
 
+**发信请求不经页面剧本时，模型先选 `run_applescript`**（用户 2026-11-17 实测，build 86 / Qwen3.8-27B-INT4）
+- 提示语只说「〇〇さんにメールで送って誘ってください」、不要求做页面时，模型第一步查到了 `send_email`，
+  仍先起 AppleScript 去驱动「邮件」app，要用户拒绝一次才改用 `send_email`。三次彩排没暴露，是因为
+  那时走的是页面剧本，剧本正文点名了 `send_email`（`docs/plans/demo-20261111/page.md:24-30`）。
+- 可疑原因（未做对照实验）：`run_applescript` 的声明把 Mail 列在可控 app 的第一个
+  （`backend/framework/mcp/tools/apple_script.py:28-31`），而 `send_email` 的声明没有说「发邮件优先用我」。
+  待修：改两处声明的措辞并用真模型验证；属模型可见文本，要过预算线与快照测试。
+
 **审批三级化定稿前仍然敞着的口子**（build 79 起既有；复审 X-a）
 - 写档策略 `auto` 时，非钉死的写入类工具（`write_file` / `edit_file` / `copy_file` / `move_file` /
   `run_applescript`）不出卡，可改写用户主目录下任何影响后续命令行为的文件，之后免审批的只读命令即可
   执行其中内容——钉死工具的保证随之可绕。`auto` 是用户自选档，缺省 `default` 下这些写入都出卡。
   文件工具对密钥与 app 设置文件的拒绝（`utils/path_guard`）不覆盖这一类；要靠三级化把「工作区以外的
   写入」归到必出卡的一级。
+
+## 13. build 87 波的残留（2026-11-18；记录 docs/plans/2026-11-17-build87-backlog-wave.md §4.4–§4.5）
+
+**要用户定的**
+- **API 工具的密钥读取仍先看进程环境**：保留名是一份精确名单，而 `read_secret` 先读 `os.environ`
+  （`backend/framework/mcp/tools/api_tool_factory.py`）。开发形态下从 shell 继承的其他凭据（别家的 API key 等）
+  仍可被一条 `register_api_tool(auth_env=…)` 声明取用，中间只隔用户确认；打包的 app 不继承 shell 环境。根治是
+  API 工具的密钥只从密钥文件取——红线文件、行为变更。同一处的小项：`read_secret` 只接 `OSError`，密钥文件不是
+  合法 UTF-8 时列表接口的 `has_secret` 回 500；名字 `#FOO` 能过校验但写进去读不到；进程被杀后残留的
+  `..secrets.env.*.tmp` 不清理；`os.replace` 会把软链形式的密钥文件换成普通文件。
+- **page 步骤的红色 ✗**（原 S5）：已移到「工具 / 剧本的上下文精简」项目
+  （`docs/plans/2026-11-18-context-economy-tools-playbooks.md`）。build 87 发版时仍在。
+- **工具选择的系统性问题**：另立项「精准工具路由」（`docs/plans/2026-11-18-precise-tool-routing.md`），等用户的
+  详细计划。build 87 里只做了发信这一例的三处措辞；§12 末尾那条的「待修」以此为准。
+
+**状态文字代号化（S7）没有覆盖到的地方**
+- web 端不认代号：熔断说明与 `step_failed` 的原因在日文 / 英文网页界面下显示中文（`step_failed` 的原因此前是
+  英文，build 87 起由后端代号表生成中文）。
+- macOS 本地通知正文与 Siri / 快捷指令的答复直接用消息 `content`，熔断说明在日文 / 英文下仍是中文
+  （`apple-app/Sources/Store/AgentStore.swift`、`Intents.swift`）。
+- 失败步的 plan note 仍是英文「Iteration budget exhausted…」，Inspector 计划面板原样显示（它同时是给模型看的
+  文字，没有动）。「步骤受阻，调整策略」只进 /task 的 activity 快照，没有代号化。
+- 切换界面语言后，已经显示出来的气泡不会重渲染（与其他本地化文案一致）。
+
+**设置页合并保存（S6）**
+- 草稿按后端地址的原始字符串认归属：同一后端换一种写法（尾斜杠、大小写、显式默认端口）会被当成不同后端，
+  草稿静默作废；macOS 的 `127.0.0.1:14159` 在内建后端与外部 / 仓库后端之间切换时会被当成同一后端（要在设置页
+  开着、草稿未存时从页外切换才会发生）。根治是用后端自报的实例标识。
+- 切到另一台 Mac 时未保存的草稿静默丢弃，没有提示。`saveDirty` 返回 false 时分不清「已在保存 / 途中换了
+  后端 / 真失败」，前两种也会跳到「搜索」页但页上没有错误。
+- `SettingsDraft` 的 class 外壳没有自动化测试（只有值类型部分有），靠实机手测清单（计划 §4.4 八项）。
+- Fastmail 备用入口在非标准端口上是隐式 TLS 还是 STARTTLS 没有核实；是后者的话只加端口栏不够。
+
+**审批卡 / 只认卡**
+- app 端 `PendingTool` 是合成解码：一条 `preview` / `card_only` 形态不对，整批解码失败、不出卡，GET /turn 的
+  恢复也会失败，而通知照常弹出——这一轮在 app 里既批不了也拒不了。后端今天发不出这种值；web 端只让那一条
+  回落显示参数。
+- web 只看 `pending_tools` 判断是否「只认卡」，后端 `_batch_card_only` 还看注册表；两边不一致会 409 → 重载 →
+  再 409（今天不可达）。
+- `publish_page` 的预览只显示大小，同一批里改写成同样大小的内容会放行。
+- 逐条复核：两条连续的并发安全调用，前一条有副作用（`render_chart` 类）、后一条在卡上带预览时，后一条的复核
+  发生在前一条执行之前（今天没有预览依赖这类效果）；卡外判定用的审批策略是批次开始前的快照。
+- 没有测试经过的路径：`AgentStore` 的两条解码路径、审批卡「有预览就显示预览行」的视图分支、把通知类别写进
+  通知内容的那一行、通知按钮的批准路径 `decideRemote`。
+
+**其他**
+- 搜索提供方的 `/test` 端点读文件失败时回的 reason 叫 `search_providers_save_failed`（名不副实）；
+  `add_provider` 回滚时若删钥再失败会留下孤儿钥。
+- 目录模式下的目录行（工具 `summary`）不在模型可见文本的快照里，只有预算线挡着——交给精简项目补守卫。

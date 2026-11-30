@@ -1,6 +1,6 @@
 """build 85：熔断原因落进会话（A1）与预算将尽时强制作答（A2）金测试。
 
-**现场**（诊断 diag/findings.md Q4）：一轮里模型连调 12 次 web_research，子调研生成累计
+**现场**（诊断结论见 docs/plans/2026-11-10-build85-demo-hardening.md §1；原始诊断笔记未入库）：一轮里模型连调 12 次 web_research，子调研生成累计
 84 次撞上 max_sub_generations=80 熔断。熔断说明只放在 run_turn 返回值的 `response` 里，
 turn_runner 落盘 / 下发只取 `session.persistable_messages(...)`——用户界面上什么都没看到，
 也没有任何回答。

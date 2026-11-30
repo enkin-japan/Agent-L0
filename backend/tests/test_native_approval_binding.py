@@ -26,7 +26,7 @@ def native_approval(tmp_path_factory):
     return compile_retry(tmp, harness=mapped)
 
 
-@pytest.mark.parametrize("mode", ["capture", "body", "stale-card", "stale-batch", "late-session-202", "late-session-409", "late-session-500", "late-turn-202", "late-turn-409", "late-turn-500", "retry", "arguments"])
+@pytest.mark.parametrize("mode", ["capture", "body", "stale-card", "stale-batch", "late-session-202", "late-session-409", "late-session-500", "late-turn-202", "late-turn-409", "late-turn-500", "retry", "arguments", "notify-card-only"])
 def test_native_approval(native_approval, mode, tmp_path):
     result = run_native_case(native_approval, [mode,
         ROOT / "protocol/fixtures/010-approval-replaced-long-arguments.events.jsonl"], tmp_path)

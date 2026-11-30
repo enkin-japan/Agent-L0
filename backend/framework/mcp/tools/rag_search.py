@@ -141,29 +141,26 @@ class RAGSearchTool(BaseTool):
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "Natural-language query used by the reranker. Maintain complete semantics and user intent."
+                    "description": "Natural-language query for the reranker. Keep the complete meaning and user intent."
                 },
                 "category": {
                     "type": "string",
                     "description": (
-                        f"Specify the knowledge category. Categories known at startup: {', '.join(categories)}. "
-                        "This list may be stale — categories created later (e.g. via rag_upsert_category) "
-                        "also work; call rag_list_categories for the current catalog. "
-                        "If multiple categories seem relevant, select the one that is most likely to contain the answer."
+                        f"Knowledge category to search. Known at startup: {', '.join(categories)}. "
+                        "Categories created later also work — rag_list_categories shows the current list. "
+                        "If several seem relevant, pick the most likely one."
                     )
                 },
                 "optimized_query": {
                     "type": "string",
                     "description": (
-                        "Keyword-based query used for embedding retrieval. "
-                        "Represent the information need as a compact set of high-value search terms, "
-                        "including entities, domain terminology, synonyms, abbreviations, and filters. "
-                        "Avoid unnecessary natural-language wording."
+                        "Keyword query for embedding retrieval: a compact set of high-value search terms "
+                        "(entities, domain terminology, synonyms, abbreviations), without natural-language filler."
                     )
                 },
                 "rerank_top_k": {
                     "type": "integer",
-                    "description": "Number of top results to return after reranking. Default is 3."
+                    "description": "Number of top results to return after reranking."
                 }
             },
             "required": ["query", "category", "optimized_query"]

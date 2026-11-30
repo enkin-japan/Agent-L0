@@ -824,30 +824,28 @@ def _is_readonly(command: str, cwd: str = "") -> bool:
 class ShellExecTool(BaseTool):
     """在本机执行终端命令（只读命令自动放行，其余需用户审批）"""
     name = "run_shell_command"
-    summary = "终端执行 shell 命令（多数任务首选）"
+    summary = "终端执行 shell 命令（无专用工具时的通用手段）"
     description = (
-        "Run a shell command on the user's macOS machine. This is your PRIMARY tool — prefer the "
-        "terminal for most tasks (files, processes, network, dev tools, system queries). "
-        "Only reviewed read-only command forms and options (ls -la, cat, grep, find -name, "
-        "git branch --list, ...) run immediately; state changes, executable hooks, shell "
-        "expansion, and unknown commands or options automatically trigger a user confirmation "
-        "dialog before running — so just "
-        "call the tool directly, do NOT ask the user for permission in words. "
+        "Run a shell command on the user's macOS machine — your general-purpose tool when no "
+        "dedicated tool covers the job (reading files, processes, network, dev tools, system "
+        "queries). Reviewed read-only command forms and options (ls -la, cat, grep, find -name, "
+        "git branch --list, ...) run immediately; anything else (state changes, executable "
+        "hooks, shell expansion, unknown commands or options) shows the user a confirmation "
+        "dialog first — so just call the tool, do NOT ask for permission in words. "
         # D2-减法(类A):响应格式句删——stdout/stderr/exit_code/拒批文案均由代码产出,
         # 模型在首次调用的响应里即见,常驻声明无需复述。
-        "To create or modify FILES, use the write_file / edit_file tools instead — never shell "
+        "To create or modify FILES use write_file / edit_file — never shell "
         "heredocs (cat <<EOF) or echo redirection.\n"
         # 波 F10：CLI 参数的先验记忆不可信，本地 4bit 模型尤甚。横切行为规范挂在工具
         # 描述上（本仓既有归宿），不新建剧本——剧本的 requires 只有本工具，会永远探活
         # 通过、永远挂在索引里稀释预算，且规范只在载入它的那一轮生效。
         "Your memory of CLI flags is often stale or invented. Before using a flag you are "
-        "not certain about, check the authoritative source on this machine: plain `man <cmd>` "
-        "is read-only. `<cmd> --help` is free only when that exact command form is reviewed "
-        "as read-only (ls, grep...); for anything else (git help, brew, docker, an "
-        "unfamiliar binary) it costs the user one extra approval — which is exactly the case "
-        "where you needed it. If a command fails with a usage/unknown-option error, do not "
-        "retry with another guessed flag; read the manual first, and grep it rather than "
-        "dumping the whole page (long man output gets truncated in the middle).\n"
+        "not certain about, read `man <cmd>` (always read-only); `<cmd> --help` is free only "
+        "when that exact command form is reviewed as read-only (ls, grep...) — for anything "
+        "else (git, brew, docker, ...) it costs the user one extra approval. If a command fails "
+        "with a usage/unknown-option error, do not retry with another guessed flag: read the "
+        "manual first, and grep it rather than dumping the whole page (long output gets "
+        "truncated in the middle).\n"
         "Commands that run without confirmation get an environment with credential variables "
         "(*_TOKEN, *_API_KEY, *_SECRET, ...) removed; confirmed commands keep user tokens such as "
         "GH_TOKEN / HF_TOKEN. Known secret values are redacted from output."
@@ -861,7 +859,7 @@ class ShellExecTool(BaseTool):
         "properties": {
             "command": {
                 "type": "string",
-                "description": "The shell command to run (executed via /bin/zsh -c on macOS)."
+                "description": "The shell command to run (executed via /bin/zsh -c)."
             },
             "cwd": {
                 "type": "string",

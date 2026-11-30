@@ -1,0 +1,115 @@
+section,item,level,core,chars,g4,q35,g4_desc,q35_desc,g4_params,q35_params,g4_param_desc,q35_param_desc,summary_chars,g4_catalog_line,q35_catalog_line,g4_A,q35_A,pct_A_g4,pct_A_q35,note
+tool,calendar_add,B,,682,175,175,50,47,114,116,60,57,7,16,16,16,16,0.26,0.26,A 级只占目录行；被路由到时整件出现
+tool,calendar_list,B,,394,105,109,28,25,66,72,40,37,6,15,15,15,15,0.24,0.24,A 级只占目录行；被路由到时整件出现
+tool,click_ui_element,B,,380,94,92,37,35,44,44,20,16,9,18,18,18,18,0.29,0.29,A 级只占目录行；被路由到时整件出现
+tool,clipboard_read,B,,249,54,64,35,35,8,17,0,0,13,20,21,20,21,0.32,0.34,A 级只占目录行；被路由到时整件出现
+tool,clipboard_write,B,,365,82,85,33,32,38,41,14,13,8,18,18,18,18,0.29,0.29,A 级只占目录行；被路由到时整件出现
+tool,cloud_consult,B,,1045,215,221,108,108,96,100,56,54,16,23,23,23,23,0.37,0.37,A 级只占目录行；被路由到时整件出现
+tool,code_explore,B,,1294,299,297,163,158,125,126,59,58,16,21,22,21,22,0.34,0.36,A 级只占目录行；被路由到时整件出现
+tool,complete_step,A,meta,750,178,171,93,91,74,68,50,46,70,27,28,178,171,2.87,2.76,常驻完整声明（元工具）
+tool,copy_file,B,,507,115,117,41,40,63,65,27,25,8,15,15,15,15,0.24,0.24,A 级只占目录行；被路由到时整件出现
+tool,deck_critique,B,,600,126,136,106,106,8,17,0,0,13,22,21,22,21,0.35,0.34,A 级只占目录行；被路由到时整件出现
+tool,deck_export_pdf,B,,299,68,77,47,47,8,17,0,0,9,17,17,17,17,0.27,0.27,A 级只占目录行；被路由到时整件出现
+tool,deck_export_pptx,B,,458,98,108,76,76,8,17,0,0,13,21,23,21,23,0.34,0.37,A 级只占目录行；被路由到时整件出现
+tool,deck_init,B,,728,166,166,53,50,102,104,47,45,14,22,21,22,21,0.35,0.34,A 级只占目录行；被路由到时整件出现
+tool,deck_remove_slide,B,,287,66,67,14,13,39,41,15,13,8,18,18,18,18,0.29,0.29,A 级只占目录行；被路由到时整件出现
+tool,deck_set_slide,B,,3586,879,928,147,147,719,768,242,238,16,24,23,24,23,0.39,0.37,A 级只占目录行；被路由到时整件出现
+tool,deck_status,B,,249,57,63,38,34,8,17,0,0,9,17,17,17,17,0.27,0.27,A 级只占目录行；被路由到时整件出现
+tool,edit_file,A,core,1184,276,270,139,135,126,123,76,71,15,19,20,276,270,4.45,4.36,常驻完整声明（core）
+tool,excel_research,B,,1589,344,339,226,217,107,109,73,71,17,19,21,19,21,0.31,0.34,A 级只占目录行；被路由到时整件出现
+tool,file_extract,B,,1237,332,330,147,140,174,178,116,113,23,22,23,22,23,0.35,0.37,A 级只占目录行；被路由到时整件出现
+tool,find_files,A,core,763,172,172,48,47,113,113,70,66,12,18,19,172,172,2.77,2.78,常驻完整声明（core）
+tool,get_current_time,B,,431,98,104,77,74,8,17,0,0,12,21,21,21,21,0.34,0.34,A 级只占目录行；被路由到时整件出现
+tool,get_location,B,,647,135,143,116,114,8,17,0,0,15,20,20,20,20,0.32,0.32,A 级只占目录行；被路由到时整件出现
+tool,list_applications,B,,247,56,66,37,36,8,17,0,0,18,23,23,23,23,0.37,0.37,A 级只占目录行；被路由到时整件出现
+tool,list_dir,A,core,569,137,137,54,52,72,73,37,35,7,15,15,137,137,2.21,2.21,常驻完整声明（core）
+tool,math_research,B,,1019,197,200,128,127,58,60,34,32,12,19,21,19,21,0.31,0.34,A 级只占目录行；被路由到时整件出现
+tool,media_download,B,,1116,282,284,142,141,129,131,73,71,10,17,18,17,18,0.27,0.29,A 级只占目录行；被路由到时整件出现
+tool,memory_write,A,core,2184,520,522,246,251,263,259,183,178,15,21,20,520,522,8.39,8.44,常驻完整声明（core）
+tool,move_file,B,,529,117,121,43,43,63,66,27,26,8,16,17,16,17,0.26,0.27,A 级只占目录行；被路由到时整件出现
+tool,notify_user,B,,470,102,108,33,33,58,63,26,26,12,18,19,18,19,0.29,0.31,A 级只占目录行；被路由到时整件出现
+tool,open_path,B,,477,115,112,60,54,44,46,20,18,16,20,21,20,21,0.32,0.34,A 级只占目录行；被路由到时整件出现
+tool,press_keys,B,,448,124,123,60,56,53,55,29,27,10,18,17,18,17,0.29,0.27,A 级只占目录行；被路由到时整件出现
+tool,publish_page,B,,356,87,91,40,40,36,39,12,11,18,22,23,22,23,0.35,0.37,A 级只占目录行；被路由到时整件出现
+tool,rag_get_context,B,,752,184,183,67,64,104,106,56,55,13,20,19,20,19,0.32,0.31,A 级只占目录行；被路由到时整件出现
+tool,rag_search,A,core,1643,361,349,123,118,227,219,162,153,15,20,20,361,349,5.82,5.64,常驻完整声明（core）
+tool,read_ui_tree,B,,571,135,138,81,77,41,48,23,22,22,29,28,29,28,0.47,0.45,A 级只占目录行；被路由到时整件出现
+tool,register_api_tool,B,,2025,474,464,77,72,384,379,257,251,14,17,18,17,18,0.27,0.29,A 级只占目录行；被路由到时整件出现
+tool,register_skill,B,,967,218,222,36,35,171,175,107,104,6,15,15,15,15,0.24,0.24,A 级只占目录行；被路由到时整件出现
+tool,remember,A,meta,932,205,202,151,149,45,42,21,20,80,27,29,205,202,3.31,3.26,常驻完整声明（元工具）
+tool,reminder_add,B,,545,148,148,46,42,91,94,51,48,9,17,18,17,18,0.27,0.29,A 级只占目录行；被路由到时整件出现
+tool,render_chart,B,,2134,502,509,214,215,277,282,114,106,16,26,26,26,26,0.42,0.42,A 级只占目录行；被路由到时整件出现
+tool,run_applescript,B,,1027,228,236,113,111,103,111,52,53,35,28,28,28,28,0.45,0.45,A 级只占目录行；被路由到时整件出现
+tool,run_math,A,core,1635,387,383,296,289,80,82,48,45,14,18,19,387,383,6.24,6.19,常驻完整声明（core）
+tool,run_shell_command,A,core,2036,459,454,334,325,112,116,72,70,21,23,23,459,454,7.40,7.34,常驻完整声明（core）
+tool,schedule_create,B,,1546,413,422,87,86,315,324,209,210,21,25,25,25,25,0.40,0.40,A 级只占目录行；被路由到时整件出现
+tool,schedule_delete,B,,425,95,95,42,40,42,43,14,13,6,14,15,14,15,0.23,0.24,A 级只占目录行；被路由到时整件出现
+tool,schedule_list,B,,257,56,64,37,35,8,17,0,0,6,15,15,15,15,0.24,0.24,A 级只占目录行；被路由到时整件出现
+tool,schedule_update,B,,1274,322,323,51,47,260,264,141,135,9,16,17,16,17,0.26,0.27,A 级只占目录行；被路由到时整件出现
+tool,send_email,B,,679,161,162,75,72,75,78,27,26,20,24,22,24,22,0.39,0.36,A 级只占目录行；被路由到时整件出现
+tool,set_ui_element_value,B,,521,132,127,50,46,67,67,31,27,10,21,20,21,20,0.34,0.32,A 级只占目录行；被路由到时整件出现
+tool,skill_invoke,A,core,1073,325,314,271,256,43,47,19,18,12,21,20,325,314,5.24,5.07,常驻完整声明（core）
+tool,system_status,B,,242,55,65,36,36,8,17,0,0,14,21,21,21,21,0.34,0.34,A 级只占目录行；被路由到时整件出现
+tool,trash_file,B,,346,78,82,29,29,38,41,14,13,11,20,19,20,19,0.32,0.31,A 级只占目录行；被路由到时整件出现
+tool,type_text,B,,414,95,96,46,43,38,41,14,13,9,17,18,17,18,0.27,0.29,A 级只占目录行；被路由到时整件出现
+tool,unpublish_page,B,,321,79,80,31,29,36,38,12,10,17,23,24,23,24,0.37,0.39,A 级只占目录行；被路由到时整件出现
+tool,update_plan,A,meta,1312,315,307,89,85,215,210,110,103,42,21,21,315,307,5.08,4.96,常驻完整声明（元工具）
+tool,web_read,B,,1000,239,239,134,129,94,98,54,51,9,16,17,16,17,0.26,0.27,A 级只占目录行；被路由到时整件出现
+tool,web_research,B,,1719,376,363,309,292,56,58,32,30,19,23,25,23,25,0.37,0.40,A 级只占目录行；被路由到时整件出现
+tool,write_document,B,,1293,302,300,195,193,96,96,56,53,18,19,21,19,21,0.31,0.34,A 级只占目录行；被路由到时整件出现
+tool,write_file,A,core,917,205,208,79,79,115,117,83,80,11,18,17,205,208,3.31,3.36,常驻完整声明（core）
+catalog_meta,get_tool_schema,A,meta,439,96,94,,,,,,,,,,96,94,1.55,1.52,catalog 模式才有；目录行的用法说明即在其 description 里
+system_prompt,DEFAULT_SYSTEM_PROMPT（整段）,A,,6577,1436,1395,,,,,,,,,,1436,1395,23.17,22.54,backend/framework/memory/session.py
+system_prompt_part,01 [intro] You are an autonomous agent running on the user's Mac. You c,A(拆分),,270,61,59,,,,,,,,,,,,0.98,0.95,拆分行，不另计入 A 合计
+system_prompt_part,02 [Core behavior] Core behavior:,A(拆分),,14,3,3,,,,,,,,,,,,0.05,0.05,拆分行，不另计入 A 合计
+system_prompt_part,03 [Core behavior] - Find things out yourself before asking the user. When the ,A(拆分),,380,86,86,,,,,,,,,,,,1.39,1.39,拆分行，不另计入 A 合计
+system_prompt_part,04 [Core behavior] - Only ask the user when you are truly blocked: the missing ,A(拆分),,309,53,53,,,,,,,,,,,,0.85,0.86,拆分行，不另计入 A 合计
+system_prompt_part,"05 [Core behavior] - When the user mentions something on the system (a file, pr",A(拆分),,129,29,29,,,,,,,,,,,,0.47,0.47,拆分行，不另计入 A 合计
+system_prompt_part,06 [Core behavior] - Goal ambiguity is different from missing facts: when the d,A(拆分),,855,187,183,,,,,,,,,,,,3.02,2.96,拆分行，不另计入 A 合计
+system_prompt_part,07 [Core behavior] - Long-term memory: earlier conversation may have been folde,A(拆分),,291,58,55,,,,,,,,,,,,0.94,0.89,拆分行，不另计入 A 合计
+system_prompt_part,08 [Core behavior] - Check memory BEFORE asking. When you are about to ask the ,A(拆分),,527,118,114,,,,,,,,,,,,1.90,1.84,拆分行，不另计入 A 合计
+system_prompt_part,09 [Task execution] Task execution:,A(拆分),,15,3,3,,,,,,,,,,,,0.05,0.05,拆分行，不另计入 A 合计
+system_prompt_part,10 [Task execution] - For tasks that need multiple steps and multiple tool calls,A(拆分),,560,118,113,,,,,,,,,,,,1.90,1.83,拆分行，不另计入 A 合计
+system_prompt_part,11 [Task execution] - Tool preference for desktop tasks: when a dedicated tool e,A(拆分),,382,94,88,,,,,,,,,,,,1.52,1.42,拆分行，不另计入 A 合计
+system_prompt_part,"12 [Task execution] - For sensitive or side-effectful operations (deleting data,",A(拆分),,278,53,52,,,,,,,,,,,,0.85,0.84,拆分行，不另计入 A 合计
+system_prompt_part,13 [Task execution] - Math: never compute non-trivial math in your head. One qui,A(拆分),,555,115,110,,,,,,,,,,,,1.86,1.78,拆分行，不另计入 A 合计
+system_prompt_part,14 [Task execution] - Charts: when the user would benefit from seeing data as a ,A(拆分),,174,35,35,,,,,,,,,,,,0.56,0.57,拆分行，不另计入 A 合计
+system_prompt_part,"15 [Task execution] - Presentations: to make slides / a PPT, use the deck tools ",A(拆分),,589,132,126,,,,,,,,,,,,2.13,2.04,拆分行，不另计入 A 合计
+system_prompt_part,16 [Code fixes & debugging] Code fixes & debugging:,A(拆分),,23,5,5,,,,,,,,,,,,0.08,0.08,拆分行，不另计入 A 合计
+system_prompt_part,"17 [Code fixes & debugging] - When the user asks you to fix or change code, APPLY the ch",A(拆分),,268,65,63,,,,,,,,,,,,1.05,1.02,拆分行，不另计入 A 合计
+system_prompt_part,"18 [Code fixes & debugging] - Before editing, make sure your fix matches the actual symp",A(拆分),,305,63,63,,,,,,,,,,,,1.02,1.02,拆分行，不另计入 A 合计
+system_prompt_part,"19 [Code fixes & debugging] - After editing, verify the EFFECT, not the bytes: a success",A(拆分),,342,77,74,,,,,,,,,,,,1.24,1.20,拆分行，不另计入 A 合计
+system_prompt_part,20 [Style] Style:,A(拆分),,6,2,2,,,,,,,,,,,,0.03,0.03,拆分行，不另计入 A 合计
+system_prompt_part,21 [Style] - Be accurate; say so when you are speculating. Be as concis,A(拆分),,80,18,19,,,,,,,,,,,,0.29,0.31,拆分行，不另计入 A 合计
+system_prompt_part,22 [Style] - Always respond in the same language as the user's most rec,A(拆分),,200,40,39,,,,,,,,,,,,0.65,0.63,拆分行，不另计入 A 合计
+fixed_block,环境块：日期行,A,,36,17,17,,,,,,,,,,17,17,0.27,0.27,固定为 Current date: 2026-11-18 (Wednesday)（星期名长度不同 ±1）
+fixed_block,环境块：静态事实三行（OS / 时区 / locale）,A,,103,43,43,,,,,,,,,,43,43,0.69,0.69,agent.environment 缺省开三项；取值为合成样例，真机随系统版本/时区略有出入
+fixed_block,工具声明块包裹（gemma4 <|tool>…<tool|>；qwen35 # Tools 头 + <tools> + 调用格式教学）,A,,,120,185,,,,,,,,,,120,185,1.94,2.99,catalog 口径；full 口径为 g4 118 / q35 184
+fixed_block,模板骨架（BOS / 轮头 / 收口 / 生成头预填，整段减各件）,A,,,19,22,,,,,,,,,,19,22,0.31,0.36,差值法；含跨件边界合并的 ±几 token
+conditional_block,长期笔记索引：表头行,A?,,112,28,24,,,,,,,,,,,,0.45,0.39,有任一笔记时每轮注入；每条另加 '- name (type): description'
+conditional_block,长期笔记索引：每条行壳（'- name (type): '，不含名字与描述）,A?,,11,5,5,,,,,,,,,,,,0.08,0.08,上限 40 行 / 4000 字符
+conditional_block,任务状态块外壳（空目标空计划）,A?,,482,128,122,,,,,,,,,,,,2.06,1.97,多步任务期内每轮在尾部；计划行、目标、记事板另计
+skill_desc,briefing（skills/briefing.md）,A,,42,27,24,,,,,,,,,,,,0.44,0.39,已含在 skill_invoke 声明内，不另计
+skill_body,briefing（skills/briefing.md）,C,,1732,442,431,,,,,,,,,,,,,,经 skill_invoke 返回 1790 字符；未超 4000
+skill_desc,chart-report（skills/chart-report.md）,A,,47,28,25,,,,,,,,,,,,0.45,0.40,已含在 skill_invoke 声明内，不另计
+skill_body,chart-report（skills/chart-report.md）,C,,2098,511,505,,,,,,,,,,,,,,经 skill_invoke 返回 2160 字符；未超 4000
+skill_desc,deck（skills/deck.md）,A,,36,23,22,,,,,,,,,,,,0.37,0.36,已含在 skill_invoke 声明内，不另计
+skill_body,deck（skills/deck.md）,C,,1959,516,505,,,,,,,,,,,,,,经 skill_invoke 返回 2013 字符；未超 4000
+skill_desc,ingest（skills/ingest.md）,A,,41,28,24,,,,,,,,,,,,0.45,0.39,已含在 skill_invoke 声明内，不另计
+skill_body,ingest（skills/ingest.md）,C,,1864,443,435,,,,,,,,,,,,,,经 skill_invoke 返回 1920 字符；未超 4000
+skill_desc,research（skills/research.md）,A,,43,24,22,,,,,,,,,,,,0.39,0.36,已含在 skill_invoke 声明内，不另计
+skill_body,research（skills/research.md）,C,,1901,482,482,,,,,,,,,,,,,,经 skill_invoke 返回 1959 字符；未超 4000
+skill_desc,page（docs/plans/demo-20261111/page.md）,A(装了才有),,92,55,51,,,,,,,,,,,,0.89,0.82,数据目录装了才进 skill_invoke 索引；增量见下一行
+skill_body,page（docs/plans/demo-20261111/page.md）,C,,7533,2784,2706,,,,,,,,,,,,,,经 skill_invoke 返回 7587 字符；超过 observation_max_chars 4000，会被截断
+skill_desc,page：装入后 skill_invoke 声明增量,A(装了才有),,94,56,52,,,,,,,,,,,,0.90,0.84,skill_invoke 是 core，装了即每轮多这些
+result_phrase,截断中缝：未落盘,C,,206,63,62,,,,,,,,,,,,,,数字为合成载荷；落盘路径为合成样例（真实路径长度随数据根而变）
+result_phrase,截断中缝：已落盘、多行（含 file_extract 句柄）,C,,459,165,156,,,,,,,,,,,,,,数字为合成载荷；落盘路径为合成样例（真实路径长度随数据根而变）
+result_phrase,截断中缝：已落盘、单行,C,,407,136,131,,,,,,,,,,,,,,数字为合成载荷；落盘路径为合成样例（真实路径长度随数据根而变）
+result_phrase,skill_invoke 结果前缀,C,,58,15,15,,,,,,,,,,,,,,每次 skill_invoke 成功都带
+result_phrase,实参预检尾句 PRECHECK_FULL_MODE_HINT,C,,48,12,11,,,,,,,,,,,,,,常量字符串
+result_phrase,强制作答尾注 FORCED_ANSWER_NOTE,C,,334,72,70,,,,,,,,,,,,,,常量字符串
+result_phrase,强制作答失败尾注 FORCED_ANSWER_FAILURE_NOTE,C,,112,27,25,,,,,,,,,,,,,,常量字符串
+result_phrase,检索未完成尾注 REPAIR_NOTE,C,,370,74,71,,,,,,,,,,,,,,常量字符串
+result_phrase,任务块撤销 TASK_BLOCK_RETRACT_NOTE,C,,78,17,16,,,,,,,,,,,,,,常量字符串
+result_phrase,滚动摘要块表头 SUMMARY_BLOCK_HEADER,C,,118,25,24,,,,,,,,,,,,,,常量字符串
+result_phrase,工具超时回执（orchestrator 内联 f-string，样例值）,C,,165,40,38,,,,,,,,,,,,,,按源码拼出，非导入

@@ -1,6 +1,7 @@
 import Foundation
 
 // build 84：进度代号 / 工具名按界面语言显示（StepText）与回退矩阵。
+// build 87 S7：step_failed 的 code/args 按护栏代号表（StepText.noticeTemplates）渲染失败原因，同一回退矩阵。
 // 编译：backend/tests/test_native_step_text.py（真 L10n.swift + 真 TurnReducer / ChatMessage）。
 // 归约器只存代号不改 detail（夹具与语言无关）；展示层按 L10n.current 渲染，渲染不了回退后端原文。
 
@@ -109,6 +110,61 @@ struct StepTextTest {
                                                          "response": "digest", "status": "ok"]))
         check(s.preview.steps[0].progress == nil, "tool_result clears progress")
         withLanguage(.ja) { check(StepText.detail(s.preview.steps[0]) == "digest", "result detail shown as-is") }
+
+        // ---- build 87 S7：step_failed 的 code/args（护栏代号表，与进度代号表分开） ----
+        func failedStep(_ data: [String: Any]) -> NormalizedStep {
+            var f = NormalizedState()
+            f = TurnReducer.reduce(f, env(1, "turn_queued", ["prompt": "p"]))
+            var d = data
+            d["title"] = "读完全部日志"
+            f = TurnReducer.reduce(f, env(2, "step_failed", d))
+            return f.preview.steps[0]
+        }
+        let budget = failedStep(["reason": "本步在 4 次迭代内未完成", "code": "step.iteration_budget", "args": ["max": 4]])
+        check(budget.detail == "本步在 4 次迭代内未完成", "reducer keeps backend reason in detail")
+        check(budget.progress?.code == "step.iteration_budget", "reducer records step_failed code")
+        withLanguage(.zh) {
+            check(StepText.detail(budget) == "本步在 4 次迭代内未完成", "zh step reason equals backend: \(StepText.detail(budget))")
+            check(StepText.label(budget) == "读完全部日志", "plan step label untouched")
+        }
+        withLanguage(.ja) {
+            check(StepText.detail(budget) == "このステップは 4 回の反復で完了しませんでした", "ja step reason: \(StepText.detail(budget))")
+        }
+        withLanguage(.en) {
+            check(StepText.detail(budget) == "This step did not finish within 4 iterations", "en step reason: \(StepText.detail(budget))")
+        }
+        // 回退：旧后端（英文 reason、无代号）/ 未知代号 / 缺参 / 类型不对 / 借用进度代号 → 显示 reason 原文
+        let stepFallbacks: [(String, [String: Any])] = [
+            ("old backend (no code)", ["reason": "iteration budget exhausted (4)"]),
+            ("unknown code", ["reason": "iteration budget exhausted (4)", "code": "step.teleport", "args": ["max": 4]]),
+            ("missing arg", ["reason": "iteration budget exhausted (4)", "code": "step.iteration_budget", "args": [:]]),
+            ("wrong arg type", ["reason": "iteration budget exhausted (4)", "code": "step.iteration_budget", "args": ["max": true]]),
+            ("progress code on a plan step", ["reason": "iteration budget exhausted (4)", "code": "research.reading", "args": ["count": 4]]),
+        ]
+        for (name, data) in stepFallbacks {
+            let step = failedStep(data)
+            for lang in [AppLanguage.zh, .ja, .en] {
+                withLanguage(lang) {
+                    check(StepText.detail(step) == "iteration budget exhausted (4)", "step fallback \(name) [\(lang)]: \(StepText.detail(step))")
+                }
+            }
+        }
+        // 反向：工具步借用护栏代号同样不认（两张表互不串用）
+        let crossed = runningStep(["label": "联网调查：阅读 3 个页面", "code": "step.iteration_budget", "args": ["max": 3]])
+        withLanguage(.ja) { check(StepText.detail(crossed) == "联网调查：阅读 3 个页面", "notice code on a tool step falls back") }
+        // 每个护栏代号在 ja/en 下都能用其占位参数渲染出非 zh 文本、无残留占位
+        for (code, zh) in StepText.noticeTemplates {
+            var args: [String: JSONValue] = [:]
+            for key in ["max", "iterations", "sub_generations"] where zh.contains("{\(key)}") { args[key] = .number(7) }
+            for key in ["tokens", "limit", "reserve"] where zh.contains("{\(key)}") { args[key] = .string("1,234") }
+            withLanguage(.zh) { check(StepText.notice(code: code, args: args) == StepText.fill(zh, args), "zh renders \(code)") }
+            for lang in [AppLanguage.ja, .en] {
+                withLanguage(lang) {
+                    let text = StepText.notice(code: code, args: args)
+                    check(text != nil && text != StepText.fill(zh, args) && !(text ?? "{").contains("{"), "\(lang) renders \(code)")
+                }
+            }
+        }
 
         // ---- 工具名表 ----
         withLanguage(.ja) {

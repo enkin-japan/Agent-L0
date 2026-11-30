@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// 设置。iPhone 只经 iCloud 钥匙串 / 扫码连接 Mac，不给手填入口（2026-10-27 用户决定）；
@@ -9,6 +10,13 @@ struct SettingsView: View {
     @EnvironmentObject var sidecar: SidecarManager
     #endif
     @Environment(\.dismiss) private var dismiss
+    /// 邮件发送 / 页面发布两节的编辑草稿：两节只编辑它，页级「保存」统一提交（2026-11-18）。
+    /// 归本页持有，iOS 从推入页返回、macOS 切换标签都不丢编辑；关闭设置页即丢弃。
+    @StateObject private var draft = SettingsDraft()
+    #if os(iOS)
+    /// 根页「保存」失败时推入「搜索」页，让出错的那一节可见
+    @State private var showSearchPage = false
+    #endif
 
     #if os(macOS)
     @State private var urlText = ""
@@ -83,10 +91,14 @@ struct SettingsView: View {
             .navigationTitle(L("设置"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L("保存")) { save() }
+                    Button(draft.saving ? L("保存中…") : L("保存")) { save() }
+                        .disabled(draft.saving)
                 }
                 ToolbarItem(placement: .cancellationAction) {
+                    // 保存飞行中不许取消（Esc 走同一个按钮）：回包后 save() 仍会写连接设置并
+                    // applySettings，「取消」了却照样改掉连接，与 iOS 不一致（一审 m1）
                     Button(L("取消")) { dismiss() }
+                        .disabled(draft.saving)
                 }
             }
             #else
@@ -108,7 +120,7 @@ struct SettingsView: View {
                         Label(L("API 工具"), systemImage: "wrench.and.screwdriver")
                     }
                     NavigationLink {
-                        Form { SearchProvidersSection(); MailSettingsSection(); PublishSettingsSection() }.navigationTitle(L("搜索"))
+                        SearchSettingsPage(draft: draft)
                     } label: {
                         Label(L("搜索"), systemImage: "magnifyingglass")
                     }
@@ -127,13 +139,41 @@ struct SettingsView: View {
                 versionSection
             }
             .navigationTitle(L("连接设置"))
+            .navigationDestination(isPresented: $showSearchPage) {
+                SearchSettingsPage(draft: draft)
+            }
             .toolbar {
-                // iOS 页上已无待保存的输入：Mac 列表点选即生效，通知/外观即改即存
+                // 待保存的输入只有「搜索」推入页里的邮件发送 / 页面发布两节（其余即改即存）：
+                // 有改动时右上角是「保存」（存好即关），否则是「完成」
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L("完成")) { dismiss() }
+                    if draft.isDirty {
+                        Button(draft.saving ? L("保存中…") : L("保存")) { saveAndClose() }
+                            .disabled(draft.saving)
+                    } else {
+                        Button(L("完成")) { dismiss() }
+                    }
+                }
+                // 有改动时禁了下滑关闭，须留一个明确放弃改动的出口（保存一直失败时不至于困住）
+                if draft.isDirty {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L("取消")) { dismiss() }
+                            .disabled(draft.saving)
+                    }
                 }
             }
             #endif
+        }
+        #if os(iOS)
+        .interactiveDismissDisabled(draft.isDirty)
+        #endif
+        // 换了 client 都经 applySettings（store 的 client 本身不发布变化，但 applySettings 会改
+        // 一串 @Published）：读自别的后端地址的草稿立即作废，页级按钮回到「完成」（iPhone 切到
+        // 另一台 Mac、macOS 改连接地址）。归属按地址、不按 client 对象：同一台 Mac 的重新 apply
+        // （凭据升级、iCloud 同步、重新生成 key）不丢正在编辑的草稿。objectWillChange 在改之前发，
+        // 故挪到下一轮主队列再读 store.client。saveDirty 发请求前自己也会作废一次，这里管的是
+        // 界面状态诚实（一审 M1、二次一审 m5）。
+        .onReceive(store.objectWillChange.receive(on: DispatchQueue.main)) { _ in
+            draft.dropStale(for: store.client)
         }
         .onAppear {
             #if os(macOS)
@@ -188,7 +228,11 @@ struct SettingsView: View {
             ApiToolsPanelView(embedded: true)
         // 搜索 API 提供方（批 C）：优先于内置搜索，全不可用时后端自动兜底
         case .search:
-            Form { SearchProvidersSection(); MailSettingsSection(); PublishSettingsSection() }.formStyle(.grouped)
+            Form {
+                SearchProvidersSection()
+                MailSettingsSection(draft: draft)
+                PublishSettingsSection(draft: draft)
+            }.formStyle(.grouped)
         // 剧本（用户以 /名字 点名的流程提示词）：同为全局数据实体，归设置
         case .skills:
             SkillsPanelView(embedded: true)
@@ -237,7 +281,9 @@ struct SettingsView: View {
                         // 三态反馈：重启中…（禁点）→ ✓ 已更新（1.5s）→ 复位
                         switch regenPhase {
                         case .idle:
+                            // 页级保存进行中禁点：还没发出的那一节会带着旧 key 发出去（增量一审 i-m3）
                             Button(L("重新生成")) { regenerateKey() }
+                                .disabled(draft.saving)
                         case .restarting:
                             Button(L("重启中…")) {}.disabled(true)
                         case .done:
@@ -545,17 +591,52 @@ struct SettingsView: View {
                 set: { store.settings.language = $0 })
     }
 
-    #if os(macOS)
-    private func save() {
-        store.settings.baseURLString = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-        // 自管布局下输入框不在页上：keyText 只是打开页面时的快照，执行层其间生成/轮换的
-        // 新 key 不得被它写回旧值
-        if !agentKeyManagedByApp {
-            store.settings.apiKey = keyText.trimmingCharacters(in: .whitespacesAndNewlines)
+    #if os(iOS)
+    /// 根页「保存」：同 macOS 的提交顺序（iOS 没有连接字段）；存好即关，失败推入「搜索」页
+    /// 让出错的节可见，页面不关。
+    private func saveAndClose() {
+        Task {
+            if await draft.saveDirty(store: store) {
+                dismiss()
+            } else {
+                showSearchPage = true
+            }
         }
-        store.applySettings()
-        MacOfflineCaches.prune(store.settings)
-        dismiss()
+    }
+    #endif
+
+    #if os(macOS)
+    /// 页级保存。顺序是契约：先用**当前** client 把有改动的邮件发送 / 页面发布两节 PUT 出去，
+    /// 全部存好才写连接设置并（仅当连接真的变了）applySettings 换 client——换 client 在前
+    /// 会让两节的回包被 `store.client === client` 判为过期而丢弃。任一节失败：切到「搜索」
+    /// 标签让出错的节可见，不动连接设置，页面不关。什么都没改：直接关。
+    private func save() {
+        Task {
+            guard await draft.saveDirty(store: store) else {
+                tab = .search
+                return
+            }
+            let url = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+            var connectionChanged = false
+            if store.settings.baseURLString != url {
+                store.settings.baseURLString = url
+                connectionChanged = true
+            }
+            // 自管布局下输入框不在页上：keyText 只是打开页面时的快照，执行层其间生成/轮换的
+            // 新 key 不得被它写回旧值
+            if !agentKeyManagedByApp {
+                let key = keyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if store.settings.apiKey != key {
+                    store.settings.apiKey = key
+                    connectionChanged = true
+                }
+            }
+            if connectionChanged {
+                store.applySettings()
+                MacOfflineCaches.prune(store.settings)
+            }
+            dismiss()
+        }
     }
 
     /// AGENT 密钥归 app 自管 = bundle 布局 + 内建执行层在管（含故障态）+ 14159 上的后端
@@ -595,6 +676,9 @@ struct SettingsView: View {
         keyText = newKey
         store.settings.apiKey = newKey
         store.applySettings()
+        // 换了 client 对象但地址没变：草稿仍属于这个后端，dropStale 不会作废它；留着这次同步
+        // 调用，与 onReceive 同一判定（地址若也变了则立即作废，不等下一轮）
+        draft.dropStale(for: store.client)
         MacOfflineCaches.prune(store.settings)
         regenPhase = .restarting
         Task {
@@ -700,6 +784,35 @@ struct SettingsView: View {
     }
     #endif
 }
+
+#if os(iOS)
+/// iPhone 设置页「数据 → 搜索」推入页：搜索 API（即时列表操作）+ 邮件发送 + 页面发布。
+/// 后两节编辑的是 SettingsView 的草稿，有改动时本页导航栏也出「保存」——存好留在本页；
+/// 返回根页草稿仍在，根页右上角同样是「保存」。
+private struct SearchSettingsPage: View {
+    @EnvironmentObject var store: AgentStore
+    @ObservedObject var draft: SettingsDraft
+
+    var body: some View {
+        Form {
+            SearchProvidersSection()
+            MailSettingsSection(draft: draft)
+            PublishSettingsSection(draft: draft)
+        }
+        .navigationTitle(L("搜索"))
+        .toolbar {
+            if draft.isDirty {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(draft.saving ? L("保存中…") : L("保存")) {
+                        Task { _ = await draft.saveDirty(store: store) }
+                    }
+                    .disabled(draft.saving)
+                }
+            }
+        }
+    }
+}
+#endif
 
 /// 两类工具的审批模式（Contract P），双平台共用：macOS 在「权限」标签页，iPhone 在设置页
 /// 「审批策略」一节。后端是权威：出现时 GET，改动时只 PATCH 改动的那个键；失败回退选择并在

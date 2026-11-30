@@ -28,10 +28,21 @@ export type ResponseMessage =
   | { role: "tool"; tool_responses: ToolResponse[] }
   | { role: "system"; content: string }
 
+/** 审批卡的一行预览（PROTOCOL.md §2.2 awaiting_approval `preview`）：key 是稳定代号
+ *  （to / subject / body / file / site；未知键原样显示），value 是后端已解析好的展示文本。 */
+export interface ApprovalPreviewRow {
+  key: string
+  value: string
+}
+
 /** 等待用户授权的敏感工具调用（status === "pending_approval" 时返回）。 */
 export interface PendingTool {
   name: string
   arguments?: Record<string, unknown>
+  /** 工具自报的审批卡展示行（build 86，可选）：有则卡片按行展示；执行仍以 arguments 为准。 */
+  preview?: ApprovalPreviewRow[]
+  /** 只认审批卡的调用（build 86，可选，如 send_email）：批准须带 card_ack，见 PROTOCOL.md「仅卡片批准」。 */
+  card_only?: boolean
 }
 
 /** Existing journal start/return facts; a returned status is not external success. */

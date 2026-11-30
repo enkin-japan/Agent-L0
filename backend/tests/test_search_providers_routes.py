@@ -226,3 +226,49 @@ def test_routes_are_local_and_work_before_the_first_assembly(client, monkeypatch
     assert client.get(BASE, headers=AUTH).status_code == 200
     assert _add(client).status_code == 201
     assert client.get("/api/v1/tools", headers=AUTH).status_code == 503
+
+
+# ── 写方读不到当前文件（build 87 S9）：可展示的 503，文件 / 密钥都不动，不回显密钥 ──────
+
+def _flaky_reads(monkeypatch, target, times=1):
+    from pathlib import Path
+    seen = {"n": 0}
+
+    def flaky(real):
+        def read(self, *a, **kw):
+            if self == target:
+                seen["n"] += 1
+                if seen["n"] <= times:
+                    raise OSError(5, "Input/output error")
+            return real(self, *a, **kw)
+        return read
+
+    monkeypatch.setattr(Path, "read_bytes", flaky(Path.read_bytes))
+    monkeypatch.setattr(Path, "read_text", flaky(Path.read_text))
+    return seen
+
+
+@pytest.mark.parametrize("op", ["post", "patch", "delete"])
+def test_write_routes_answer_a_read_error_without_touching_anything(client, monkeypatch,
+                                                                    tmp_path, capsys, op):
+    http = client
+    pid = _add(http).json()["id"]
+    store = tmp_path / search_providers.FILENAME
+    secrets_file = tmp_path / "api_tools" / ".secrets.env"
+    before, secrets_before = store.read_bytes(), secrets_file.read_bytes()
+    os.utime(store, ns=(1, 1))
+    _flaky_reads(monkeypatch, store, times=1)
+    if op == "post":
+        r = _add(http, ptype="tavily", secret=SECRET2)
+    elif op == "patch":
+        r = http.patch(f"{BASE}/{pid}", json={"label": "x", "secret": SECRET2}, headers=AUTH)
+    else:
+        r = http.delete(f"{BASE}/{pid}", headers=AUTH)
+    # 三条写路径同一口径：读不出当前文件 = 503（PATCH / DELETE 的 _sp_known 也走严格读，
+    # 不把「读失败」说成 404「没有这一条」）
+    assert r.status_code == 503
+    assert r.json() == {"detail": {"reason": "search_providers_save_failed"}}
+    _no_secret(r.text, capsys.readouterr().out)
+    assert store.read_bytes() == before
+    assert secrets_file.read_bytes() == secrets_before
+    assert not (tmp_path / (search_providers.FILENAME + ".corrupt")).exists()

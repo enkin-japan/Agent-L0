@@ -15,21 +15,21 @@ class RunMathTool(BaseTool):
     name = "run_math"
     summary = "计算：Python 数学沙箱"
     description = (
-        "Execute Python in an offline math sandbox and return its output. SymPy is star-imported "
+        "Run ONE self-contained calculation as Python in an offline math sandbox and return its "
+        "output. A word problem, or a problem needing several dependent computations, goes to "
+        "math_research instead. SymPy is star-imported "
         "(symbols, solve, integrate, diff, limit, simplify, factor, Matrix, Rational, pi, oo, ...) "
         "with symbols x, y, z, t, n, k predeclared, plus numpy as np, math, Fraction, Decimal, "
         "statistics; scipy is importable. Use this for "
         "ANY non-trivial calculation — multi-digit arithmetic, equations, calculus, linear algebra, "
-        "statistics, unit conversions — instead of computing in your head; if the result "
-        "contradicts what you remember, the sandbox is right and your memory is wrong — always "
-        "report the sandbox's value. Write SHORT high-level calls (solve(x**2-5*x+6, x), not a "
-        "hand-coded quadratic formula) in plain ASCII Python — no unicode math symbols like ±. "
-        "For symbolic work always use the pre-imported sympy names (sin, cos, exp, sqrt, pi, oo) — "
-        "never math.* or np.* on a symbolic variable. The last line, if an expression, is echoed "
-        "like a REPL (no print needed); use print() for intermediate values. When feasible, verify "
-        "your answer in the same call (e.g. substitute the solution back). For a multi-step problem "
-        "that needs several dependent computations, use math_research instead. No network and no "
-        "file access; runs are stateless — each call must be self-contained."
+        "statistics, unit conversions — instead of computing in your head, and report the "
+        "sandbox's value even when it contradicts your memory. Write SHORT high-level calls "
+        "(solve(x**2-5*x+6, x), not a hand-coded quadratic formula) in plain ASCII Python — no "
+        "unicode math symbols like ±. On symbolic variables use the sympy names (sin, cos, exp, "
+        "sqrt, pi, oo), never math.* or np.*. The last line, if an expression, is echoed like a "
+        "REPL; use print() for intermediate values. When feasible, verify your answer in the same "
+        "call (e.g. substitute the solution back). No network and no file access; each call is "
+        "stateless."
     )
     requires_approval = False       # 免审批的依据是 math_tools 里的 seatbelt 沙箱：禁网、禁写、超时 kill
     is_concurrency_safe = True      # 无状态纯计算子进程，只读无副作用
@@ -37,7 +37,7 @@ class RunMathTool(BaseTool):
         "properties": {
             "code": {
                 "type": "string",
-                "description": "Self-contained Python code to run. Math libraries are pre-imported.",
+                "description": "Self-contained Python code to run.",
             },
             "timeout": {
                 "type": "integer",

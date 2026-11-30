@@ -1,0 +1,6 @@
+{"seq": 1, "turn_id": "t_9f3c2a000190", "ts": 1783900000.5, "type": "turn_queued", "data": {"prompt": "把本周进展发给收件人，再记一笔。", "attachments": [], "gen": {"temperature": 0.2, "min_p": 0.05, "enable_thinking": false, "thinking_budget": 2048, "max_tokens": 4096}, "origin": "chat", "client_turn_id": null}}
+{"seq": 2, "turn_id": "t_9f3c2a000190", "ts": 1783900001.0, "type": "turn_started", "data": {}}
+{"seq": 3, "turn_id": "t_9f3c2a000190", "ts": 1783900001.5, "type": "iteration_started", "data": {"n": 1, "thinking": false}}
+{"seq": 4, "turn_id": "t_9f3c2a000190", "ts": 1783900002.0, "type": "tool_call_pending", "data": {"name": "send_email"}}
+{"seq": 5, "turn_id": "t_9f3c2a000190", "ts": 1783900002.5, "type": "tool_call_pending", "data": {"name": "write_file"}}
+{"seq": 6, "turn_id": "t_9f3c2a000190", "ts": 1783900003.0, "type": "awaiting_approval", "data": {"pending_tools": [{"name": "send_email", "arguments": {"to": "recipient@example.com", "subject": "本周进展", "body": "各位好：\n\n本周进展已整理在附件里。\n\t——发件人"}, "preview": [{"key": "to", "value": "收件人 <recipient@example.com>"}, {"key": "subject", "value": "本周进展"}, {"key": "body", "value": "各位好：\n\n本周进展已整理在附件里。\n\t——发件人"}], "card_only": true}, {"name": "write_file", "arguments": {"path": "/tmp/example/notes.txt", "content": "已发周报"}}]}}

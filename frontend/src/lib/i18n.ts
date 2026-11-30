@@ -340,6 +340,8 @@ const en = {
     desc: "The operations below are irreversible (e.g. permanently deleting knowledge-base data). They run only after you confirm.",
     reject: "Reject",
     allow: "Allow",
+    fullArguments: "Full arguments",
+    previewLabels: { to: "To", subject: "Subject", body: "Body", file: "File", site: "Site" },
   },
 
   suspended: {
@@ -368,6 +370,8 @@ const en = {
     warningNoConclusion: "Couldn't reach a conclusion — please retry or simplify the question.",
     cannotConnect: "Can't reach the model service. Make sure the backend is running locally (default 127.0.0.1:14159).",
     approvalCannotConnect: "Can't reach the model service. The approval wasn't submitted, please retry.",
+    approvalConflict: "The server didn't accept this decision (the request may already have been handled or replaced). Reloaded the latest state.",
+    approvalCardRequired: "This action can only be approved on a card that shows its full content (recipient, body, etc.). This card could not show it, so the approval was not accepted. Reject it here, or approve it in the Mac / iPhone app.",
     abandoned: "Suspended task abandoned. Your next message starts fresh from the current state.",
     resumeCannotConnect: "Can't reach the model service. The resume wasn't submitted, please retry.",
     turnConflict: "This conversation already has a turn in progress. Wait for it to finish before sending.",
@@ -707,6 +711,8 @@ const zh: Dict = {
     desc: "以下操作不可逆（例如永久删除知识库数据），仅在你确认后才会真正执行。",
     reject: "拒绝",
     allow: "允许执行",
+    fullArguments: "完整参数",
+    previewLabels: { to: "收件人", subject: "主题", body: "正文", file: "页面文件", site: "发布到" },
   },
 
   suspended: {
@@ -732,6 +738,8 @@ const zh: Dict = {
     warningNoConclusion: "未能得出结论，请重试或简化问题。",
     cannotConnect: "无法连接到模型服务，请确认后端已在本机运行（默认 127.0.0.1:14159）。",
     approvalCannotConnect: "无法连接到模型服务，审批未提交，请稍后重试。",
+    approvalConflict: "服务端未受理这次决议（该请求可能已被处理或已被替换），已按最新状态重新加载。",
+    approvalCardRequired: "这项操作只能在显示了完整内容（收件人、正文等）的审批卡上批准。这张卡没能显示内容，批准未被受理；可以在这里拒绝，或到 Mac / iPhone 的 App 里批准。",
     abandoned: "已放弃挂起的任务。下次发送新消息即从当前状态重新开始。",
     resumeCannotConnect: "无法连接到模型服务，恢复未提交，请稍后重试。",
     turnConflict: "该会话已有正在进行的轮次，请等它完结后再发送。",
@@ -1069,6 +1077,8 @@ const ja: Dict = {
     desc: "以下の操作は取り消せません（例：ナレッジベースのデータの完全削除）。あなたの確認後にのみ実行されます。",
     reject: "拒否",
     allow: "許可",
+    fullArguments: "すべての引数",
+    previewLabels: { to: "宛先", subject: "件名", body: "本文", file: "ファイル", site: "公開先" },
   },
 
   suspended: {
@@ -1094,6 +1104,8 @@ const ja: Dict = {
     warningNoConclusion: "結論に至りませんでした。再試行するか質問を簡潔にしてください。",
     cannotConnect: "モデルサービスに接続できません。バックエンドがローカルで起動しているか確認してください（既定 127.0.0.1:14159）。",
     approvalCannotConnect: "モデルサービスに接続できません。承認は送信されませんでした。再試行してください。",
+    approvalConflict: "サーバーはこの決定を受け付けませんでした（要求はすでに処理されたか置き換えられた可能性があります）。最新の状態を再読み込みしました。",
+    approvalCardRequired: "この操作は、内容（宛先・本文など）をすべて表示した承認カードでのみ承認できます。このカードは内容を表示できなかったため、承認は受け付けられませんでした。ここで拒否するか、Mac / iPhone のアプリで承認してください。",
     abandoned: "中断中のタスクを破棄しました。次のメッセージは現在の状態から新しく始まります。",
     resumeCannotConnect: "モデルサービスに接続できません。再開は送信されませんでした。再試行してください。",
     turnConflict: "この会話には進行中のターンがあります。完了を待ってから送信してください。",

@@ -2027,7 +2027,9 @@ final class AgentStore: ObservableObject {
             case "timeout":
                 return "✗ \(label) " + L("超时")
             case "failed":
-                return "✗ \(label)" + (step.detail.isEmpty ? "" : " — \(step.detail.prefix(80))")
+                // build 87 S7：step_failed 带代号时原因按界面语言显示（StepText.detail 回退后端原文）
+                let detail = StepText.detail(step)
+                return "✗ \(label)" + (detail.isEmpty ? "" : " — \(detail.prefix(80))")
             default:
                 return "• \(label)"
             }

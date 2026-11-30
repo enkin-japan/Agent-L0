@@ -42,6 +42,7 @@ import {
   type Conversation,
   type MessageAttachment,
 } from "@/lib/agent-data"
+import { approvalCardAck } from "@/lib/approval-preview"
 import { currentDict, useUiStore } from "@/store/useUiStore"
 
 const STORAGE_KEY = "macagent-chat-v1"
@@ -1371,6 +1372,11 @@ export const useChatStore = create<ChatState>((set, get) => {
       const target = get().pendingApprovalTargets[id]
       if (get().activeId !== id || !target || target.turnId !== expectedTarget.turnId || target.seq !== expectedTarget.seq || !get().pendingApprovals[id]) return
       const tools = get().pendingApprovals[id]
+      // 网页唯一的批准入口就是这张卡。card_ack =「用户在显示了该批 preview 的卡上按了批准」
+      // （PROTOCOL.md「仅卡片批准」）：只有批次含 card_only 调用、且每个 card_only 调用的 preview
+      // 都被卡片按行显示了（与卡片同一个判定 approvalCardAck → approvalPreviewRows）才带；
+      // 否则不带，服务端回 409 card_confirmation_required。无 card_only 的批次请求体照旧，拒绝不受影响。
+      const cardAck = approve && approvalCardAck(tools)
       // 乐观收卡 + 置生成中；事件流的 resumed/turn_started 会确认（或 409 时回滚）
       set((s) => {
         const next = { ...s.pendingApprovals }
@@ -1378,13 +1384,21 @@ export const useChatStore = create<ChatState>((set, get) => {
         return { pendingApprovals: next, generating: { ...s.generating, [id]: true } }
       })
       try {
-        await withSessionWrite(id, () => submitApproval(id, approve, expectedTarget.turnId, expectedTarget.seq))
+        await withSessionWrite(id, () => submitApproval(id, approve, expectedTarget.turnId, expectedTarget.seq, cardAck))
       } catch (e) {
         // 切会话/新轮/新一批审批/已 resumed 后，旧请求不得回滚或重附着当前投影。
         if (!isCurrent(id, epoch) || get().pendingApprovalTargets[id] !== target) return
         setGenerating(id, false)
         if (e instanceof TurnConflictError) {
-          // 决议目标已不存在（另一端已处理/已过期）：以服务端为准重载
+          // 决议未被受理（目标已被另一端处理/已过期，或服务端要求卡片确认）：把原因告诉用户
+          // （同删轮/分支失败的 notice 横幅），再以服务端为准重载。要求卡片确认时用本地化文案——
+          // 服务端那句是固定英文、且指向 app（一审 m4）；其他原因服务端给了 message 就原样显示，
+          // 否则本地兜底。不用系统气泡：detach 会清空该会话消息，气泡活不过重载；
+          // notice 是全局态，直到用户关掉为止。
+          const dict = currentDict().store
+          set({ notice: e.reason === "card_confirmation_required"
+            ? dict.approvalCardRequired
+            : e.serverMessage ?? dict.approvalConflict })
           detach(id)
           void get().loadHistory(id)
         } else {

@@ -97,8 +97,7 @@ class CodeExploreTool(BaseTool):
         "properties": {
             "project_path": {"type": "string",
                              "description": "Absolute path of the code repository to inspect."},
-            "mode": {"type": "string", "enum": list(_MODES),
-                     "description": "explore (default) | symbol | impact | status | init"},
+            "mode": {"type": "string", "enum": list(_MODES)},
             "query": {"type": "string",
                       "description": "explore: the question/area; symbol/impact: the exact "
                                      "symbol name. Not needed for status/init."},

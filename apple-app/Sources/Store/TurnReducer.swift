@@ -13,7 +13,8 @@ struct NormalizedStep: Equatable {
     var status: String        // "running" | "ok" | "timeout" | "failed"
     /// 内部簿记:tool_started/result 的配对键(夹具比对时剥除,不进公共形状)。
     var callId: String?
-    /// 内部簿记(build 84):最近一条 tool_progress 带的稳定代号/参数(夹具比对时剥除)。
+    /// 内部簿记(build 84):最近一条 tool_progress 带的稳定代号/参数(夹具比对时剥除);
+    /// 失败的计划步(build 87 S7)记 step_failed 的 code/args(detail 为空,只描述 reason)。
     /// `detail` 仍是后端原文——归约结果与语言无关;按界面语言渲染在展示层(StepText)。
     var progress: StepProgress? = nil
 }
@@ -114,9 +115,11 @@ enum TurnReducer {
                 status: "ok", callId: nil))
 
         case "step_failed":
+            // build 87 S7：可选 code/args 描述 reason（与 tool_progress 同形），同样只作内部簿记；
+            // detail 仍是后端 reason 原文，按界面语言渲染在展示层（StepText.detail）
             s.preview.steps.append(NormalizedStep(
                 kind: "plan", label: env.str("title"), detail: env.str("reason"),
-                status: "failed", callId: nil))
+                status: "failed", callId: nil, progress: progressRef(env)))
 
         case "awaiting_approval":
             s.turnState = "awaiting_approval"

@@ -107,6 +107,13 @@ def _sends(rec):
     return [r for r in rec if r[0] == "send"]
 
 
+# 成功只说「服务器已接收」（不是「已投递到收件箱」）；登录被拒要模型停手等用户改设置
+SENT_OK = "Email accepted by the mail server for 田中 <tanaka@example.com>, subject "
+AUTH_TEXT = ("System Error: email NOT sent — the mail server rejected the login. Tell the user "
+             "to check the username and app password in the app's mail settings, and do NOT "
+             "call send_email again until the user says the settings are fixed.")
+
+
 # ── 1. 钉死审批：写档 auto 仍出卡（真实判定点 MCPRegistry.approval_required） ─────────
 
 @pytest.mark.parametrize("read", approval_policy.MODES)
@@ -276,7 +283,7 @@ def test_from_addr_overrides_username(env, smtp):
     rec, _ = smtp
     mail_settings.update({**BASE_SETTINGS, "from_addr": "alias@example.com"}, new_password=PW)
     out = SendEmailTool().execute(**_send())
-    assert out.startswith("Email sent")
+    assert out.startswith(SENT_OK)
     _, msg, from_addr, _ = _sends(rec)[0]
     assert from_addr == "alias@example.com" and msg["From"] == "alias@example.com"
     assert ("login", "me@example.com", PW) in rec
@@ -293,6 +300,7 @@ def _fail_case(smtp, stage, exc):
 def test_auth_failure_text(configured, smtp):
     out, rec = _fail_case(smtp, "login", smtplib.SMTPAuthenticationError(535, b"bad " + PW.encode()))
     assert out.startswith("System Error") and "app password" in out and "mail settings" in out
+    assert out == AUTH_TEXT
     assert PW not in out and _sends(rec) == []
 
 
@@ -339,7 +347,7 @@ def test_just_under_the_deadline_still_sends(configured, smtp, monkeypatch):
     rec, _ = smtp
     ticks = iter([1000.0, 1029.5])
     monkeypatch.setattr(se, "_clock", lambda: next(ticks))
-    assert SendEmailTool().execute(**_send()).startswith("Email sent")
+    assert SendEmailTool().execute(**_send()).startswith(SENT_OK)
     assert len(_sends(rec)) == 1
 
 
@@ -350,8 +358,20 @@ def test_timing_budget_fits_inside_the_tool_timeout():
 
 def test_quit_failure_after_send_counts_as_success(configured, smtp):
     out, rec = _fail_case(smtp, "quit", smtplib.SMTPServerDisconnected("bye"))
-    assert out.startswith("Email sent to 田中 <tanaka@example.com>")
+    assert out.startswith(SENT_OK)
+    assert out.endswith("This confirms acceptance, not delivery to the inbox. Do not send it again.")
     assert len(_sends(rec)) == 1
+
+
+def test_auth_failure_inside_send_message_is_a_definite_failure(configured, smtp, capsys):
+    # 登录过了、DATA 阶段才被拒认证（:229-232 分支）：同一句登录被拒文案，不算发出
+    out, rec = _fail_case(smtp, "send", smtplib.SMTPAuthenticationError(530, b"auth required"))
+    assert out == AUTH_TEXT
+    assert "UNCERTAIN" not in out and "accepted" not in out
+    assert len(_sends(rec)) == 1            # 交给了服务器、被服务器拒绝
+    assert ("quit",) not in rec and rec[-1] == ("close",)
+    printed = capsys.readouterr().out.splitlines()
+    assert "[SendEmail] sent" not in printed and "[SendEmail] send rejected: authentication" in printed
 
 
 def test_password_never_in_any_result_or_log(configured, smtp, capsys):
@@ -417,6 +437,9 @@ def test_routes_get_put_password_lifecycle(client, env, capsys):
     r = _put(http, {**BASE_SETTINGS, "clear_password": True})
     assert r.status_code == 200 and r.json()["has_password"] is False
     assert r.json()["configured"] is False and mail_settings.password() == ""
+    # 清密码 = 删行（delete_secret），不留 `MAIL_SMTP_PASSWORD=` 空值行
+    assert not any(l.split("=", 1)[0].strip() == mail_settings.SECRET_NAME
+                   for l in secrets_file.read_text().splitlines())
     texts = [http.get(URL, headers=AUTH).text, r.text]
     out = capsys.readouterr()
     for t in texts + [out.out, out.err]:
@@ -525,10 +548,11 @@ def test_secret_write_failure_rolls_back_the_json(client, env, monkeypatch, chan
     before = path.read_bytes()
     from framework.mcp.tools import api_tool_factory
 
-    def broken(name, value):
+    def broken(*a):
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(api_tool_factory, "write_secret", broken)
+    monkeypatch.setattr(api_tool_factory, "delete_secret", broken)   # clear_password 走删除
     r = _put(client, {**BASE_SETTINGS, "username": "other@example.com", **change})
     assert r.status_code == 503
     assert path.read_bytes() == before
@@ -564,6 +588,7 @@ def test_autouse_isolation_keeps_mail_secret_in_memory(tmp_path, monkeypatch):
 
     monkeypatch.setattr(api_tool_factory, "read_secret", forbidden)
     monkeypatch.setattr(api_tool_factory, "write_secret", forbidden)
+    monkeypatch.setattr(api_tool_factory, "delete_secret", forbidden)
     mail_settings.update(dict(BASE_SETTINGS), new_password=PW)
     assert mail_settings.password() == PW and mail_settings.is_configured()
 
@@ -578,6 +603,80 @@ def test_settings_reread_after_file_change(env):
     assert [c["name"] for c in mail_settings.load()["contacts"]] == ["田中"]
     path.write_text("{broken")
     assert mail_settings.load()["contacts"] == [] and not mail_settings.is_configured()
+
+
+# ── 设置文件的损坏备份 / 读失败 / 旧文件缺省（build 87 S9） ─────────────────────────
+
+def _flaky_reads(monkeypatch, target, times=1):
+    """target 的前 times 次读（read_bytes / read_text 合计）抛 OSError（瞬时读失败）；返回调用计数。
+    两种读法都拦：退回旧写法（read_text）的变异体也必须撞上这次失败。"""
+    seen = {"n": 0}
+
+    def flaky(real):
+        def read(self, *a, **kw):
+            if self == target:
+                seen["n"] += 1
+                if seen["n"] <= times:
+                    raise OSError(5, "Input/output error")
+            return real(self, *a, **kw)
+        return read
+
+    monkeypatch.setattr(Path, "read_bytes", flaky(Path.read_bytes))
+    monkeypatch.setattr(Path, "read_text", flaky(Path.read_text))
+    return seen
+
+
+def test_corrupt_mail_settings_file_is_backed_up_before_being_overwritten(env):
+    path = env["data"] / mail_settings.FILENAME
+    backup = env["data"] / (mail_settings.FILENAME + ".corrupt")
+    garbage = b'{"version": 1, "host": <<< not json'
+    path.write_bytes(garbage)
+    assert mail_settings.load() == mail_settings.defaults()
+    mail_settings.update(dict(BASE_SETTINGS))
+    assert backup.read_bytes() == garbage
+    assert json.loads(path.read_text())["contacts"] == CONTACTS
+    mail_settings.update({**BASE_SETTINGS, "contacts": CONTACTS[:1]})   # 新文件正常：不再备份
+    assert backup.read_bytes() == garbage
+
+
+def test_healthy_mail_settings_file_is_never_backed_up(env):
+    mail_settings.update(dict(BASE_SETTINGS))
+    mail_settings.update({**BASE_SETTINGS, "contacts": CONTACTS[:2]})
+    mail_settings.update({**BASE_SETTINGS, "port": 587})
+    assert not (env["data"] / (mail_settings.FILENAME + ".corrupt")).exists()
+
+
+def test_transient_read_error_is_not_corruption(env, monkeypatch, capsys):
+    mail_settings.update(dict(BASE_SETTINGS))
+    path = env["data"] / mail_settings.FILENAME
+    original = path.read_bytes()
+    os.utime(path, ns=(1, 1))                      # 新 mtime：缓存失效，下一次 load 真去读
+    seen = _flaky_reads(monkeypatch, path, times=2)
+    assert mail_settings.load() == mail_settings.defaults()
+    assert mail_settings.load() == mail_settings.defaults()   # 没缓存：又读了一次
+    assert seen["n"] == 2
+    assert path.read_bytes() == original           # 读恢复后原样可用
+    assert mail_settings.load()["contacts"] == CONTACTS
+    warnings = [ln for ln in capsys.readouterr().out.splitlines() if "[MailSettings]" in ln]
+    assert len(warnings) == 1 and "OSError" in warnings[0]
+
+
+def test_transient_read_error_then_save_keeps_the_file_and_makes_no_backup(env, monkeypatch):
+    mail_settings.update(dict(BASE_SETTINGS))
+    path = env["data"] / mail_settings.FILENAME
+    os.utime(path, ns=(1, 1))
+    _flaky_reads(monkeypatch, path, times=1)
+    mail_settings.update({**BASE_SETTINGS, "contacts": CONTACTS[:1]})
+    assert not (env["data"] / (mail_settings.FILENAME + ".corrupt")).exists()
+    assert json.loads(path.read_text())["contacts"] == CONTACTS[:1]
+
+
+def test_mail_settings_file_without_port_loads_with_465(env):
+    old = {k: v for k, v in BASE_SETTINGS.items() if k != "port"}
+    (env["data"] / mail_settings.FILENAME).write_text(json.dumps({"version": 1, **old}))
+    s = mail_settings.load()
+    assert s["port"] == 465
+    assert s["username"] == "me@example.com" and s["contacts"] == CONTACTS   # 走的是解析，不是缺省
 
 
 def test_password_validation_mirrors_search_providers():
@@ -959,6 +1058,228 @@ def test_preview_raising_at_approve_time_is_not_executed(configured, make_sessio
     tool.approval_preview = boom
     _approve(orch, session)
     assert registry.executed == []
+
+
+# ── 同批复核逐个、紧贴执行前（S2）：更早的已批准调用改了后面调用的预览 ─────────────
+
+def _with_effects(registry, effects):
+    """FakeRegistry 只记录不执行：给指定工具名挂执行副作用（记录之后、返回之前跑）。"""
+    plain = registry.execute_tool
+
+    def execute_tool(name, arguments):
+        out = plain(name, arguments)
+        if name in effects:
+            effects[name](dict(arguments or {}))
+        return out
+
+    registry.execute_tool = execute_tool
+
+
+def _guardrail_types():
+    from framework.core import events
+    path = events.get_path()
+    if not path.exists():
+        return []
+    return [json.loads(line)["type"] for line in path.read_text("utf-8").splitlines() if line]
+
+
+def _shell_stand_in():
+    from .fake_engine import FakeTool
+    return FakeTool("run_shell_command", approval=True, read_only=False, concurrency_safe=False)
+
+
+def _change_tanaka(_args):
+    contacts = [dict(c) for c in CONTACTS]
+    contacts[0]["address"] = "someone.else@example.com"
+    mail_settings.update({**BASE_SETTINGS, "contacts": contacts})
+
+
+def test_earlier_call_in_the_batch_changing_the_contact_blocks_the_send(configured,
+                                                                        make_session):
+    from .fake_engine import call
+    orch, registry, session, result = _suspend(
+        make_session, [_shell_stand_in(), _fake_send_email()],
+        [call("run_shell_command", command="edit mail settings"), call("send_email", **_send())])
+    assert [t["name"] for t in result["pending_tools"]] == ["run_shell_command", "send_email"]
+    _with_effects(registry, {"run_shell_command": _change_tanaka})
+    _approve(orch, session)
+    # 第一个照常执行；send_email 在它之后复核，看到地址已变 → 不发
+    assert [e["name"] for e in registry.executed] == ["run_shell_command"]
+    assert mail_settings.load()["contacts"][0]["address"] == "someone.else@example.com"
+    assert "'send_email' was NOT executed: the details shown to the user for approval have " \
+           "changed since" in _history_text(session)
+    assert _guardrail_types().count("approval_preview_changed") == 1
+    started = [e["data"]["name"] for e in session.journal.ring if e["type"] == "tool_started"]
+    finished = [e["data"]["name"] for e in session.journal.ring if e["type"] == "tool_result"]
+    assert started == finished == ["run_shell_command"]
+    # 被拦的调用不登记重复指纹：模型照原样重发能拿到新卡，而不是被当重复调用打回
+    tracker = (session.task_state.recent_calls if session.task_state is not None
+               else session.carried_turn_stats.get("no_task_calls") or [])
+    assert not any("send_email" in f for f in tracker)
+
+
+def test_earlier_call_in_the_batch_changing_nothing_still_sends(configured, make_session):
+    from .fake_engine import call
+    orch, registry, session, _ = _suspend(
+        make_session, [_shell_stand_in(), _fake_send_email()],
+        [call("run_shell_command", command="ls"), call("send_email", **_send())])
+    touched = []
+    _with_effects(registry, {"run_shell_command": touched.append})
+    _approve(orch, session)
+    assert touched == [{"command": "ls"}]
+    assert [e["name"] for e in registry.executed] == ["run_shell_command", "send_email"]
+    assert "approval_preview_changed" not in _guardrail_types()
+    assert "details shown to the user for approval have changed" not in _history_text(session)
+
+
+def test_writing_the_page_then_publishing_it_in_one_batch_blocks_the_publish(env, make_session,
+                                                                             monkeypatch, tmp_path):
+    """已接受的后果：同批先改写页面、再发布它 → 发布的预览（文件大小）变了，发布被拦。"""
+    from framework.mcp.tools.publish_page import PublishPageTool
+    from framework.publish import settings as publish_settings
+    from .fake_engine import FakeTool, call
+    monkeypatch.setattr(publish_settings, "_root_override", None)
+    (tmp_path / "www").mkdir()
+    publish_settings.update({"root_dir": str(tmp_path / "www"),
+                             "base_url": "https://pages.example.com/"})
+    page = env["pages"] / "plan.html"
+    page.write_bytes(b"<!doctype html><title>draft</title>")
+    real = PublishPageTool()
+    publish = FakeTool("publish_page", approval=True, read_only=False, concurrency_safe=False,
+                       validate=real.validate_arguments, parameters=real.parameters)
+    publish.approval_preview = real.approval_preview
+    write = FakeTool("write_file", approval=True, read_only=False, concurrency_safe=False)
+    orch, registry, session, result = _suspend(
+        make_session, [write, publish],
+        [call("write_file", path=str(page), content="final"), call("publish_page", path="plan.html")])
+    assert [t["name"] for t in result["pending_tools"]] == ["write_file", "publish_page"]
+    _with_effects(registry, {"write_file": lambda a: page.write_bytes(
+        b"<!doctype html><title>final</title><h1>" + b"x" * 200 + b"</h1>")})
+    _approve(orch, session)
+    assert [e["name"] for e in registry.executed] == ["write_file"]
+    assert "'publish_page' was NOT executed: the details shown to the user for approval " \
+           "have changed since" in _history_text(session)
+    assert list((tmp_path / "www").iterdir()) == []
+
+
+def test_blocked_first_call_does_not_stop_the_rest_of_the_batch(configured, make_session):
+    from .fake_engine import call
+    orch, registry, session, _ = _suspend(
+        make_session, [_fake_send_email(), _shell_stand_in()],
+        [call("send_email", **_send()), call("run_shell_command", command="ls")])
+    _change_tanaka(None)                               # 批准前改了：第一个被拦
+    _approve(orch, session)
+    assert [e["name"] for e in registry.executed] == ["run_shell_command"]
+    assert "'send_email' was NOT executed: the details shown to the user for approval have " \
+           "changed since" in _history_text(session)
+    started = [e["data"]["name"] for e in session.journal.ring if e["type"] == "tool_started"]
+    assert started == ["run_shell_command"]
+
+
+# ── 复核的并行分支（一审 m4）：并发安全调用入队前复核；有副作用调用复核前先冲刷安全批 ──────
+
+def _safe_tool(name, *, approval, read_only=True, result="ok-result", preview_of=None):
+    """concurrency_safe=True 的替身；preview_of(args) 给出审批卡预览值（每次现算）。"""
+    from .fake_engine import FakeTool
+    tool = FakeTool(name, result=result, approval=approval, read_only=read_only,
+                    concurrency_safe=True)
+    if preview_of is not None:
+        tool.approval_preview = lambda a: [{"key": "target", "value": preview_of(a)}]
+    return tool
+
+
+def _tool_responses(session):
+    return [tr for m in session.history if m.get("role") == "tool"
+            for tr in m.get("tool_responses") or []]
+
+
+def test_concurrency_safe_call_with_changed_preview_is_not_executed(make_session):
+    """(a) 并发安全、需审批、带预览的调用：卡片之后、批准之前预览变了 → 批准后不执行；
+    同批另一条并发安全调用照常执行。"""
+    from .fake_engine import call
+    state = {"target": "alpha"}
+    lookup = _safe_tool("pinned_lookup", approval=True, preview_of=lambda a: state["target"])
+    other = _safe_tool("plain_lookup", approval=False)
+    orch, registry, session, result = _suspend(
+        make_session, [lookup, other],
+        [call("pinned_lookup", q="x"), call("plain_lookup", q="y")])
+    assert [t["name"] for t in result["pending_tools"]] == ["pinned_lookup"]
+    assert result["pending_tools"][0]["preview"] == [{"key": "target", "value": "alpha"}]
+    state["target"] = "beta"                         # 批准前变了
+    _approve(orch, session)
+    assert [e["name"] for e in registry.executed] == ["plain_lookup"]
+    assert "'pinned_lookup' was NOT executed: the details shown to the user for approval " \
+           "have changed since" in _history_text(session)
+    assert _guardrail_types().count("approval_preview_changed") == 1
+    started = [e["data"]["name"] for e in session.journal.ring if e["type"] == "tool_started"]
+    assert started == ["plain_lookup"]
+
+
+def test_side_effect_call_is_rechecked_after_the_queued_safe_batch_ran(configured,
+                                                                     make_session):
+    """(b) 批次 [W, S, X]：W、S 都是并发安全（W 有副作用，如 render_chart 那样 safe 但非只读；
+    S 只读），卡外、免审批 → 都进积压的安全批；X = send_email（非安全、卡上、带预览）。
+    W 改了 X 依赖的联系人地址。正确顺序是「先冲刷 W、S，再复核 X」→ 复核看到新地址 → X 不发。
+    复核若提前到冲刷之前，看到的是旧地址 → 放行 → X 随后被执行（冲刷在它自己的执行分支里）。"""
+    from .fake_engine import call
+    writer = _safe_tool("chart_writer", approval=False, read_only=False)
+    reader = _safe_tool("plain_lookup", approval=False)
+    orch, registry, session, result = _suspend(
+        make_session, [writer, reader, _fake_send_email()],
+        [call("chart_writer", spec="w"), call("plain_lookup", q="s"), call("send_email", **_send())])
+    assert [t["name"] for t in result["pending_tools"]] == ["send_email"]
+    order = []
+    _with_effects(registry, {"chart_writer": lambda a: (order.append("chart_writer"),
+                                                        _change_tanaka(a))})
+    real_preview = registry.approval_preview
+
+    def spy_preview(name, arguments=None):
+        order.append(f"preview:{name}")
+        return real_preview(name, arguments)
+
+    registry.approval_preview = spy_preview
+    _approve(orch, session)
+    assert order.index("chart_writer") < order.index("preview:send_email"), order
+    assert sorted(e["name"] for e in registry.executed) == ["chart_writer", "plain_lookup"]
+    assert "'send_email' was NOT executed: the details shown to the user for approval have " \
+           "changed since" in _history_text(session)
+
+
+def test_unchanged_concurrency_safe_calls_still_run_in_parallel_in_order(make_session):
+    """(c) 两条并发安全、需审批、预览未变的调用：批准后照常并行执行（两边都在对方结束前
+    进入执行——串行化会让屏障超时），结果按调用序回填（后列的先完成也不乱序）。"""
+    import threading
+    import time
+    from .fake_engine import call
+    first = _safe_tool("lookup_a", approval=True, result="result-A",
+                       preview_of=lambda a: "a-target")
+    second = _safe_tool("lookup_b", approval=True, result="result-B",
+                        preview_of=lambda a: "b-target")
+    orch, registry, session, result = _suspend(
+        make_session, [first, second], [call("lookup_a", q="1"), call("lookup_b", q="2")])
+    assert [t["name"] for t in result["pending_tools"]] == ["lookup_a", "lookup_b"]
+    barrier = threading.Barrier(2, timeout=5)
+    met, finished = [], []
+
+    def meet(name, delay):
+        def effect(_args):
+            try:
+                barrier.wait()
+                met.append(name)
+            except threading.BrokenBarrierError:
+                pass
+            time.sleep(delay)                       # lookup_a 后完成
+            finished.append(name)
+        return effect
+
+    _with_effects(registry, {"lookup_a": meet("lookup_a", 0.2), "lookup_b": meet("lookup_b", 0)})
+    _approve(orch, session)
+    assert sorted(met) == ["lookup_a", "lookup_b"], "safe calls were not run concurrently"
+    assert finished == ["lookup_b", "lookup_a"]
+    responses = _tool_responses(session)
+    assert [tr["name"] for tr in responses] == ["lookup_a", "lookup_b"]
+    assert "result-A" in str(responses[0]) and "result-B" in str(responses[1])
+    assert "approval_preview_changed" not in _guardrail_types()
 
 
 # ── 名单类护栏 ─────────────────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 
+from ..agents import notice_codes
 from ..cloud.degrade import CLOUD_CONSULT_TOOL
 
 RETRIEVAL_TOOLS = frozenset({"rag_search", "rag_get_context"})
@@ -154,5 +155,5 @@ class RetrievalEvidence:
                 "nudges": self.nudges}
 
     def explanation(self):
-        return ("知识库检索尚未完成，未取得所需资料的有效证据，因此暂时无法根据你的资料回答。"
-                "请稍后重试或检查知识库与计算端连接；本轮未用模拟数据补答。")
+        # 文本由代号表渲染（build 87 S7）：编排层另把同一代号挂进助手消息的 notice
+        return notice_codes.render("note.retrieval_incomplete")

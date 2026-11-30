@@ -26,6 +26,7 @@ import type { Conversation } from "@/lib/agent-data"
 import { convTitle } from "@/lib/agent-data"
 import { conversationToMarkdown, exportFilename } from "@/lib/export"
 import { downloadText, useStableCallback } from "@/lib/utils"
+import { approvalPreviewRows } from "@/lib/approval-preview"
 import type { LiveActivity, PendingTool, TaskSnapshot } from "@/types/agent-api"
 import type { TaskControlView, LastMetrics } from "@/store/useChatStore"
 import { useChatStore } from "@/store/useChatStore"
@@ -43,6 +44,11 @@ const _STEP_MARK: Record<string, string> = { tool: "🛠", plan: "📋", note: "
  *  流式期间 store 每次增量都会重建 messages 数组——若这里跟着换新引用,
  *  ChatNavigator 的测量 effect（ResizeObserver + getBoundingClientRect）会每个
  *  token 重跑一遍,这是掉帧与分配churn的来源之一。 */
+/** 预览行标签：已知代号走界面字典，未知代号原样显示（同 Swift ApprovalCard.previewLabel）。 */
+function approvalPreviewLabel(key: string, labels: Record<string, string>): string {
+  return Object.prototype.hasOwnProperty.call(labels, key) ? labels[key] : key
+}
+
 function useUserItems(messages: Conversation["messages"]): NavigatorItem[] {
   const next = messages
     .filter((m) => m.role === "user")
@@ -372,16 +378,41 @@ export function ChatArea({
             </p>
             <p className="mt-1 text-xs leading-relaxed text-chart-3/80">{t.approval.desc}</p>
             <div className="mt-2.5 flex flex-col gap-2">
-              {pendingTools.map((tool, i) => (
-                <div key={i} className="rounded-xl border border-chart-3/30 bg-background/60 px-3 py-2">
-                  <p className="text-xs font-medium">{tool.name}</p>
-                  {tool.arguments && Object.keys(tool.arguments).length > 0 && (
-                    <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">
-                      {JSON.stringify(tool.arguments, null, 2)}
-                    </pre>
-                  )}
-                </div>
-              ))}
+              {pendingTools.map((tool, i) => {
+                const rows = approvalPreviewRows(tool)
+                const hasArgs = !!tool.arguments && Object.keys(tool.arguments).length > 0
+                return (
+                  <div key={i} className="min-w-0 rounded-xl border border-chart-3/30 bg-background/60 px-3 py-2">
+                    <p className="text-xs font-medium">{tool.name}</p>
+                    {rows.length > 0 ? (
+                      <>
+                        {/* 后端给的预览行（如 send_email：解析后的收件人 / 主题 / 正文）按序显示，
+                            纯文本（React 转义，不解释 HTML），保留换行、长文本折行并在框内滚动。
+                            批准时 store 用同一个 approvalPreviewRows 判定发不发 card_ack
+                            （lib/approval-preview.ts），所以这些行必须真的显示出来。 */}
+                        {rows.map((row, j) => (
+                          <div key={j} className="mt-1.5 min-w-0">
+                            <p className="text-[11px] text-muted-foreground">{approvalPreviewLabel(row.key, t.approval.previewLabels)}</p>
+                            <p className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{row.value}</p>
+                          </div>
+                        ))}
+                        {hasArgs && (
+                          <details className="mt-1.5">
+                            <summary className="cursor-pointer text-[11px] text-muted-foreground">{t.approval.fullArguments}</summary>
+                            <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                              {JSON.stringify(tool.arguments, null, 2)}
+                            </pre>
+                          </details>
+                        )}
+                      </>
+                    ) : hasArgs && (
+                      <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                        {JSON.stringify(tool.arguments, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                )
+              })}
             </div>
             <div className="mt-3 flex justify-end gap-2">
               <Button variant="outline" size="sm" className="rounded-lg" disabled={managementPending} onClick={() => onApproval(false)}>

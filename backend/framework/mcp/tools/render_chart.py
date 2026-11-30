@@ -20,8 +20,7 @@ class RenderChartTool(BaseTool):
         "charts use real numbers from the conversation or tool results; never fabricate facts. "
         "Plotting a mathematical function is NOT fabrication: compute the points yourself "
         "(via run_math if non-trivial) and pick a sensible default range when the user gives "
-        "none — do not ask for data you can compute. Returns a markdown image "
-        "line — copy that line into your reply EXACTLY as returned to display the chart. "
+        "none — do not ask for data you can compute. "
         "For bar/line: 'labels' are the category names (one per value), each series is "
         "{name, values}. For pie: one series, labels = slice names. For scatter: each series "
         "needs x and values (y) of equal length. Write the title and axis labels in the "
@@ -38,7 +37,6 @@ class RenderChartTool(BaseTool):
             "chart_type": {
                 "type": "string",
                 "enum": list(chart_tools.CHART_TYPES),
-                "description": "Chart kind.",
             },
             "title": {"type": "string", "description": "Chart title (optional but recommended)."},
             "labels": {

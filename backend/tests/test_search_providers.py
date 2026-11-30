@@ -884,10 +884,13 @@ def test_f1_delete_when_clearing_the_key_fails_changes_nothing(root, chmod_resto
     pid = _add("brave", KEY_A)
     store = root / search_providers.FILENAME
     before = store.read_bytes()
-    chmod_restore(_secrets_file(root), 0o400)            # 清钥写不进去
-    _writable_check(_secrets_file(root))
+    # 清钥写不进去：密钥文件是原子替换（同目录临时文件 → os.replace），只读文件挡不住，
+    # 要锁的是它所在的目录（建不了临时文件）
+    chmod_restore(_secrets_file(root).parent, 0o500)
+    _writable_check(_secrets_file(root).parent)
     with pytest.raises(OSError):
         search_providers.delete_provider(pid)
+    assert search_providers.has_secret(pid) is True
     assert store.read_bytes() == before
     assert [p["id"] for p in search_providers.load_providers()] == [pid]
 
@@ -962,6 +965,131 @@ def test_f4_healthy_files_never_produce_a_backup(root):
     _add("tavily", KEY_T)
     search_providers.delete_provider(pid)
     assert not (root / (search_providers.FILENAME + ".corrupt")).exists()
+
+
+# ── 瞬时读失败 ≠ 损坏（build 85 阶段复审 m3）：不记 corrupt、不缓存、下次重试 ─────────
+
+def _flaky_reads(monkeypatch, target, times=1):
+    """target 的前 times 次读（read_bytes / read_text 合计）抛 OSError；返回调用计数。
+    两种读法都拦：退回旧写法（read_text）的变异体也必须撞上这次失败。"""
+    from pathlib import Path
+    seen = {"n": 0}
+
+    def flaky(real):
+        def read(self, *a, **kw):
+            if self == target:
+                seen["n"] += 1
+                if seen["n"] <= times:
+                    raise OSError(5, "Input/output error")
+            return real(self, *a, **kw)
+        return read
+
+    monkeypatch.setattr(Path, "read_bytes", flaky(Path.read_bytes))
+    monkeypatch.setattr(Path, "read_text", flaky(Path.read_text))
+    return seen
+
+
+def test_m3_transient_read_error_is_reported_once_and_retried(root, monkeypatch, capsys):
+    pid = _add("brave", KEY_A)
+    store = root / search_providers.FILENAME
+    original = store.read_bytes()
+    os.utime(store, ns=(1, 1))                     # 新 mtime：缓存失效，下一次真去读
+    seen = _flaky_reads(monkeypatch, store, times=2)
+    assert search_providers.load_providers() == []
+    assert search_providers.load_providers() == []   # 没缓存成空：又读了一次
+    assert seen["n"] == 2
+    assert [p["id"] for p in search_providers.load_providers()] == [pid]
+    assert store.read_bytes() == original
+    warnings = [ln for ln in capsys.readouterr().out.splitlines() if "[SearchProviders]" in ln]
+    assert len(warnings) == 1 and "OSError" in warnings[0]
+
+
+def _flaky_stat(monkeypatch, target, times=1):
+    """target 的前 times 次 stat 抛 PermissionError（瞬时 stat 失败，不是「不存在」）。"""
+    from pathlib import Path
+    real = Path.stat
+    seen = {"n": 0}
+
+    def stat_(self, *a, **kw):
+        if self == target:
+            seen["n"] += 1
+            if seen["n"] <= times:
+                raise PermissionError(13, "Permission denied")
+        return real(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "stat", stat_)
+    return seen
+
+
+_WRITES = {
+    "add": lambda pid: search_providers.add_provider("tavily", "new", KEY_T),
+    "patch": lambda pid: search_providers.patch_provider(pid, {"label": "x", "secret": KEY_B}),
+    "delete": lambda pid: search_providers.delete_provider(pid),
+}
+
+
+@pytest.mark.parametrize("failing", ["read", "stat"])
+@pytest.mark.parametrize("op", sorted(_WRITES))
+def test_m3_write_paths_refuse_when_the_file_cannot_be_read(root, monkeypatch, op, failing):
+    """写方读不到当前文件就不落盘：拿空列表去存会把其余条目覆盖掉。文件逐字节不变、
+    不出 .corrupt、密钥文件不变（add 不写新钥、patch 不换钥、delete 不清钥）。"""
+    pid = _add("brave", KEY_A)
+    _add("brave", KEY_B, label="other")
+    store, secrets_file = root / search_providers.FILENAME, _secrets_file(root)
+    before, secrets_before = store.read_bytes(), secrets_file.read_bytes()
+    os.utime(store, ns=(1, 1))                     # 新 mtime：缓存失效，写方真去读
+    (_flaky_reads if failing == "read" else _flaky_stat)(monkeypatch, store, times=1)
+    with pytest.raises(OSError):
+        _WRITES[op](pid)
+    assert store.read_bytes() == before
+    assert secrets_file.read_bytes() == secrets_before
+    assert not (root / (search_providers.FILENAME + ".corrupt")).exists()
+    assert len(search_providers.load_providers()) == 2
+
+
+def test_m3_first_provider_on_a_missing_file_still_works(root):
+    store = root / search_providers.FILENAME
+    assert not store.exists()
+    pid = _add("brave", KEY_A)
+    assert [p["id"] for p in json.loads(store.read_text())["providers"]] == [pid]
+    assert search_providers.has_secret(pid)
+
+
+def test_m3_readers_stay_lenient_on_a_read_error(root, monkeypatch):
+    _add("brave", KEY_A)
+    store = root / search_providers.FILENAME
+    os.utime(store, ns=(1, 1))
+    _flaky_reads(monkeypatch, store, times=2)
+    assert search_providers.listing()["providers"] == []
+    assert search_providers.candidates() == []
+
+
+def test_m3_stale_corrupt_mark_does_not_survive_a_read_error(root, monkeypatch):
+    """旧文件损坏（已记 corrupt）→ 用户换成健康文件 → 读方读这份新文件时瞬时失败 → 之后落盘：
+    新文件不得被当作损坏备份走，其中的条目保留。"""
+    store = root / search_providers.FILENAME
+    backup = root / (search_providers.FILENAME + ".corrupt")
+    store.write_text("[1, 2, 3]")
+    assert search_providers.load_providers() == []
+    healthy = json.dumps({"version": 1, "providers": [
+        {"id": "brave-aaaaaa", "type": "brave", "label": "", "enabled": True}]})
+    store.write_text(healthy)
+    _flaky_reads(monkeypatch, store, times=1)
+    assert search_providers.load_providers() == []
+    pid = _add("tavily", KEY_T)
+    assert not backup.exists()
+    assert [p["id"] for p in search_providers.load_providers()] == ["brave-aaaaaa", pid]
+
+
+def test_m3_malformed_file_is_still_backed_up(root, monkeypatch):
+    store = root / search_providers.FILENAME
+    garbage = b"\xff\xfe not utf-8 at all"
+    store.write_bytes(garbage)
+    seen = _flaky_reads(monkeypatch, store, times=0)
+    assert search_providers.load_providers() == []
+    _add("brave", KEY_A)
+    assert seen["n"] >= 1
+    assert (root / (search_providers.FILENAME + ".corrupt")).read_bytes() == garbage
 
 
 @pytest.mark.parametrize("cfg_value,expected", [(None, 8.0), (3, 3.0), ("2.5", 2.5),
