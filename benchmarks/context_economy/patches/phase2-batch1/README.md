@@ -34,3 +34,10 @@ r1t `a942cc8af45dfe59`、r1p `e855a27aa7486f89`。删树时先 `unlink backend/.
 3. fake 冒烟（树根下 `backend/.venv/bin/python benchmarks/context_economy/toolsel/run_toolsel.py --backend fake --limit 5 --out <目录>`）：
    各树相对 base 的 `text_hashes` 只在补丁改到的件上不同，`code_hashes` 全同。
 4. token 账见 `token-delta.md`。
+
+## 2026-11-30 之后读这份说明的人注意
+
+三份补丁已合入主检出（提交 2060dc89），上面「重建四棵树」的命令在现在的主检出上不再成立（零补丁树已经是 r1p 状态）。
+要重建当时的基线臂：对主检出的副本按相反顺序 `patch -R` 三份补丁（阶段复审验证过快照会回到 `b8629c8c637ff817`），
+再叠加当时的评测文件 `../../toolsel/asrun/stub-v8-20261124/`（现在的评测驱动是第八轮之后的 v9，注册表与桩都不同）。
+

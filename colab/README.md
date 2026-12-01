@@ -29,6 +29,7 @@ Colab 上只使用合成提示与测试资料。
 ./colab/deploy.sh start --minutes 120      # 占住终端直到部署任务在 VM 上启动（申请被拒自动重试，Ctrl+C 终止）；返回后在后台部署，不代表已 READY
 ./colab/deploy.sh start --no-retry        # 只申请一次并立即返回（链脚本用）
 ./colab/deploy.sh start --retain           # READY 后一直保留，直到手动 stop
+./colab/deploy.sh start --vm a100-80       # 要求 80GB 卡（缺省 a100-40）；分到另一种会释放并报错，见「资源与性能记录」
 ./colab/deploy.sh start --foreground       # 前台模式；Ctrl+C 请求回收，请等待最终确认
 ./colab/deploy.sh switch --model <repo>    # 在现有 VM 上切换模型或推理选项（见下）
 ./colab/deploy.sh watch --retain           # 监督进程退出后，为已有 READY VM 重新挂监督；不新建 VM
@@ -44,7 +45,7 @@ Colab 上只使用合成提示与测试资料。
 `--draft-tokens 1..5`（只配 mtp，默认 3）、
 `--attention-backend auto|triton|flashinfer`、`--kv-cache-dtype auto|bfloat16|fp8`、
 `--max-model-len`（默认 65536）、`--gpu-memory`（默认 0.72）、`--stall-timeout`（默认 600 秒）、
-`--bootstrap-timeout`（默认 3600 秒）、`--poll-interval`（默认 10 秒）。`start` 另有 `--minutes`（1–240）、
+`--bootstrap-timeout`（默认 3600 秒）、`--poll-interval`（默认 10 秒）。`start` 另有 `--vm a100-40|a100-80`（默认 `a100-40`）、`--minutes`（1–240）、
 `--hostname`（默认 `agent-compute`）、`--auth-key`、`--retain`、`--foreground`、`--no-retry`、`--health-interval`（默认 60 秒）。
 默认值和取值范围各只在 `compute_ctl.py` 的 `DEFAULTS` / `LIMITS` 里定义一次。
 
@@ -160,7 +161,9 @@ helper 上传到隔离的 staging，核对推理鉴权及空闲，再 `devctl.sh
 中 `supervision.state: active` 和日志「后台监督已确认运行」为准；`interrupted` 表示监督已退出但 VM 仍保留。
 Colab 自身仍可能回收实例，Mac 休眠/断网也会中断监督；手动保留不保证永久在线。
 
-默认限时模式 READY 后每 60 秒通过 Colab kernel 检查推理及 RAG 健康，连续三次失败即记录并尝试回收，不会悄悄
+默认限时模式 READY 后每 60 秒通过 Colab kernel 检查推理及 RAG 健康，一轮检查最多试三次；一轮没过不回收，要连续 8 分钟以上每一轮都没通过（`HEALTH_GRACE_SECONDS = 480`，从第一轮失败的起点算；超时型失败一轮约 160 秒，实际约 10 分钟）才记录并尝试回收，中间通过一轮或发生 switch 即重新计时——
+2026-12-01 起放宽：此前一轮没过就回收，一次约 3 分钟的 kernel 通道超时放掉了一台仍在答请求的 VM。每次失败在
+`deploy.log` 里记下种类（`cause`：`no-answer` / 异常类型名 / `unhealthy:<服务>` / `bad-answer`）。租约到期照常回收，不会悄悄
 申请新 VM。这是真实服务监督，没有 GPU 空转、模拟点击或已废止的 keepalive API。CLI 0.7.5 没有独立保活守护
 进程；后端按 kernel 活动维护会话，但 Colab 仍可因空闲、资源策略或最长生命周期回收 VM，参见
 [CLI 会话说明](https://github.com/googlecolab/google-colab-cli/blob/main/docs/01_session_management.md) 与
@@ -228,6 +231,11 @@ GiB、百分比、速度）、模型加载/编译与鉴权检查；加载阶段�
 ## 资源与性能记录
 
 默认请求 A100，装模型前验证为单张 40GB 卡且无已有计算进程；分配到 80GB 会释放并报错，不自动扩大开销。
+`start --vm a100-80` 把要求改成单张 80GB 卡（缺省 `a100-40`）。Colab CLI 的 `colab new --gpu A100` 没有显存规格
+选项，分到 40GB 还是 80GB 由服务端决定：`--vm` 只决定「接受哪一种」，分到另一种时释放 VM 并报错；这次分配已计费，不自动重试，要再试需重新 `start`。
+VM 上的检查在拒绝前会打印分到的型号与显存，CLI 把这行带回本机时失败原因里会写明；CLI 0.7.5 在 exec 失败时是否
+带回任务输出尚未在真机上验证（2026-11-20），带不回时日志只有 `CalledProcessError`，与「GPU 已被占用」「多张卡」
+无法区分。规格记在租约的 `vm` 字段，`switch` 不能改。
 VM 的 `config.yaml` 把推理显存上限设为 `--gpu-memory`、并发 1、上下文 `--max-model-len`；Mac 的配置不受修改。
 `enforce_eager=False` 保留 torch.compile 与 CUDA Graph，首次启动需要编译和捕获。完整 CUDA 环境由 uv 建立
 Python 3.12 隔离环境（避开 Colab 系统 Python 缺 ensurepip）；直接依赖见 `requirements-compute.txt`，Linux

@@ -1,4 +1,4 @@
-"""Create the private directory and refuse anything but one idle A100 40GB."""
+"""Create the private directory and refuse anything but one idle card of the required size."""
 import json  # noqa: F401  (remote_task appends a json.loads call)
 from pathlib import Path
 import subprocess
@@ -18,7 +18,10 @@ def main(params):
     name, memory = rows[0].rsplit(',', 1)
     low, high = params['memory_mib']
     if params['gpu_name'] not in name or not low <= int(memory.strip()) <= high:
-        raise SystemExit('wrong GPU type or size; refusing an oversized allocation')
+        # Tell the launcher what arrived before refusing: with --vm the size cannot be
+        # requested, so "which card did I get" is the one thing the user needs to know.
+        print('COMPUTE_GPU_REFUSED', name.strip(), memory.strip(), flush=True)
+        raise SystemExit('wrong GPU type or size; refusing an allocation the deployment did not ask for')
     if query('compute-apps=pid'):
         raise SystemExit('GPU already occupied; refusing to load another model')
     print('COMPUTE_GPU_VERIFIED', name.strip(), memory.strip())

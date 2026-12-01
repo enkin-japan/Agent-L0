@@ -1,0 +1,21 @@
+{
+  "gpu": "A100",
+  "model": "RedHatAI/Qwen3.8-27B-INT4",
+  "options": {
+    "attention_backend": "auto",
+    "bootstrap_timeout": 3600,
+    "draft_tokens": null,
+    "gpu_memory_utilization": 0.72,
+    "kv_cache_dtype": "auto",
+    "max_model_len": 65536,
+    "model": "RedHatAI/Qwen3.8-27B-INT4",
+    "quantization": "none",
+    "revision": "91bd022d5b49442a868bc35008f6c21e1860edfa",
+    "speculative": "off",
+    "speculative_config": null,
+    "stall_timeout": 600
+  },
+  "retain": false,
+  "started": 1796115341.036729,
+  "vm": "a100-40"
+}

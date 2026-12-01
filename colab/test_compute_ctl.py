@@ -60,6 +60,52 @@ class ComputeCtlTests(unittest.TestCase):
             ctl.monitor_ready(lease)
             probe.assert_not_called()
 
+    def _timed_monitor(self, script, calls=None):
+        """限时租约上跑 monitor_ready：check_compute 按 script 逐轮出结果，时钟是假的。
+        每步是 (结局, 这一轮耗时秒)；结局 fail 抛 RuntimeError，ok 通过，switch 记一次切换后抛，stop 把租约置为 stopped。
+        假时钟每被读一次走 1 秒：守卫失效到再也不调 check_compute 时，也会走到租约截止而停下，不会挂死。"""
+        clock = [1000.0]
+        def now():
+            clock[0] += 1
+            return clock[0]
+        lease = {'session':'agent-compute-0123456789ab','state':'ready','deadline':clock[0]+7200,
+                 'supervision_options':{'health_interval':0}}
+        ctl.save_state(lease)
+        calls = [] if calls is None else calls
+        def probe(_):
+            step, took = script[min(len(calls),len(script)-1)]; calls.append(step)
+            clock[0] += took
+            if step == 'stop': ctl.save_state({**lease,'state':'stopped'})
+            if step == 'switch': ctl._write_state({**ctl.current(),'switch':'0123456789ab'})
+            if step in ('fail','switch'): raise RuntimeError('synthetic health failure')
+        with patch.object(ctl,'check_compute',side_effect=probe), patch.object(ctl.time,'time',side_effect=now), \
+             patch.object(ctl.time,'sleep'):
+            ctl.monitor_ready(lease)
+        return calls
+
+    def test_timed_monitor_keeps_the_vm_while_failures_are_shorter_than_the_grace(self):
+        # 2026-12-01：一轮检查没过就回收，放掉了一台仍在答请求的 VM。没通过的时间不到宽限就不得回收，
+        # 通过一轮要重新计时：两轮失败（约 400 秒）、一轮通过、再两轮失败，仍不回收。
+        script = [('fail',200),('fail',200),('ok',5),('fail',200),('fail',200),('stop',0)]
+        self.assertEqual(self._timed_monitor(script),[step for step,_ in script])
+
+    def test_timed_monitor_gives_fast_failures_the_same_grace(self):
+        # 宽限按时长算、不按轮数算：每轮 15 秒就报错的失败，十轮（不到 300 秒）也不得回收
+        script = [('fail',15)]*10+[('stop',0)]
+        self.assertEqual(len(self._timed_monitor(script)),11)
+
+    def test_timed_monitor_releases_once_failures_outlast_the_grace(self):
+        self.assertEqual(ctl.HEALTH_GRACE_SECONDS,480)  # 改这个数是改计费暴露面：要有意为之
+        calls = []
+        with self.assertRaisesRegex(RuntimeError,'synthetic health failure'):
+            self._timed_monitor([('fail',200)]*5+[('stop',0)],calls)  # 守卫失效时循环也停得下来
+        self.assertEqual(len(calls),3)  # 第三轮结束时已连续约 600 秒没通过：就在这一轮抛出，不多等
+
+    def test_timed_monitor_restarts_the_grace_after_a_switch(self):
+        # 切换换掉了被探测的服务：切换前累计的失败时间不带到新服务上
+        script = [('fail',200),('fail',200),('switch',5),('fail',200),('fail',200),('stop',0)]
+        self.assertEqual(self._timed_monitor(script),[step for step,_ in script])
+
     def test_watch_checks_exact_owned_endpoint_before_any_state_change(self):
         lease = {'session':'agent-compute-0123456789ab','state':'ready','endpoint':'owned','deadline':0}
         ctl.save_state(lease)
@@ -300,6 +346,24 @@ class ComputeCtlTests(unittest.TestCase):
              patch.object(ctl.time,'sleep'):
             with self.assertRaises(RuntimeError): ctl.check_compute({'session':'synthetic'})
             self.assertEqual(probe.call_count,3)
+
+    def test_health_failure_records_its_kind(self):
+        # 通道没答（超时 / 调用报错 / 没有标记行）与服务答了不健康要分得开；只记类型名与服务名
+        def causes(**remote):
+            with patch.object(ctl,'remote',**remote), patch.object(ctl.time,'sleep'), \
+                 patch.object(ctl,'event') as event:
+                with self.assertRaises(RuntimeError): ctl.check_compute({'session':'synthetic'})
+            return [call.kwargs.get('cause') for call in event.call_args_list]
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH {"infer":false,"rag":true}\n'),['unhealthy:infer']*3)
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH {"infer":true}\n'),['unhealthy:rag']*3)
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH [true]\n'),['unhealthy:infer,rag']*3)
+        self.assertEqual(causes(return_value='no marker\n'),['no-answer']*3)
+        self.assertEqual(causes(side_effect=subprocess.TimeoutExpired(cmd='synthetic',timeout=30)),
+                         ['TimeoutExpired']*3)
+        self.assertEqual(causes(side_effect=OSError('synthetic')),['OSError']*3)
+        # 答了但读不懂（JSON 坏了 / 多出键而两项都真）：算一次未确认，不让异常越过宽限直接回收
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH {"infer":tr\n'),['bad-answer']*3)
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH {"infer":true,"rag":true,"x":1}\n'),['bad-answer']*3)
 
     def test_model_validation_precedes_allocation(self):
         with self.assertRaisesRegex(ValueError,'已注册的 CUDA'):
@@ -924,6 +988,64 @@ class StartRetryTests(unittest.TestCase):
             with self.assertRaises(subprocess.TimeoutExpired):
                 ctl._verify_gpu(lease)
             cli.assert_called_once()
+
+    def test_vm_choice_defaults_to_40gb_and_is_fixed_on_the_lease_before_any_paid_call(self):
+        parser = ctl.build_parser()
+        self.assertEqual(parser.parse_args(['start']).vm, 'a100-40')
+        self.assertEqual(parser.parse_args(['start', '--vm', 'a100-80']).vm, 'a100-80')
+        self.assertEqual(ctl.opt(argparse.Namespace(), 'vm'), 'a100-40')  # callers without the flag
+        for argv in (['start', '--vm', 'h100'], ['switch', '--vm', 'a100-80']):  # the card is fixed once allocated
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), \
+                 self.assertRaises(SystemExit):
+                parser.parse_args(argv)
+        with tempfile.TemporaryDirectory() as directory:
+            key = Path(directory)/'key'; key.write_text('tskey-auth-synthetic'); key.chmod(0o600)
+            base = dict(auth_key=key, minutes=1, hostname=ctl.HOSTNAME)
+            with self.assertRaisesRegex(ValueError, 'VM 规格'):
+                ctl.reserve_lease(argparse.Namespace(**base, vm='a100-160'))
+            self.assertFalse(ctl.current())  # refused before a lease exists
+            lease = ctl.reserve_lease(argparse.Namespace(**base, vm='a100-80'))
+            self.assertEqual((lease['vm'], ctl.current()['vm']), ('a100-80', 'a100-80'))
+            self.assertFalse(lease['allocation_attempted'])
+
+    def test_gpu_check_window_follows_the_lease(self):
+        for vm, window in [(None, [38000, 49152]), ('a100-40', [38000, 49152]), ('a100-80', [76000, 90112])]:
+            lease = {'session': self.S1, **({'vm': vm} if vm else {})}
+            with self.subTest(vm=vm), contextlib.redirect_stdout(io.StringIO()), \
+                 patch.object(ctl, 'remote_task', return_value='COMPUTE_GPU_VERIFIED A100 1\n') as task:
+                ctl._verify_gpu(lease)
+                self.assertEqual(task.call_args.args[1], 'gpu_check')
+                self.assertEqual(task.call_args.args[2]['memory_mib'], window)
+
+    def test_lease_naming_an_unknown_card_fails_before_the_allocation_is_marked(self):
+        phase = {'allocated': False}
+        with patch.object(ctl, 'cli') as cli, self.assertRaises(KeyError):
+            ctl._allocate({'session': self.S1, 'vm': 'a100-160'}, phase)
+        cli.assert_not_called()
+        self.assertFalse(phase['allocated'])
+        self.assertFalse(ctl.current())  # nothing was written as ALLOCATING
+
+    def test_refused_card_is_named_and_never_accepted(self):
+        lease = {'session': self.S1, 'vm': 'a100-80'}
+        arrived = 'COMPUTE_GPU_REFUSED NVIDIA A100-SXM4-40GB 40960\n'
+        named = r'A100-SXM4-40GB 40960 MiB.*A100 80GB'
+
+        def failed(stdout='', stderr=''):
+            return subprocess.CalledProcessError(1, 'colab', output=stdout, stderr=stderr)
+
+        def verify(**cli):
+            with patch.object(ctl, 'cli', **cli), contextlib.redirect_stdout(io.StringIO()):
+                ctl._verify_gpu(lease)
+
+        for where in ('stdout', 'stderr'):  # wherever the CLI relays the task's output
+            with self.subTest(where=where), self.assertRaisesRegex(RuntimeError, named):
+                verify(side_effect=failed(**{where: arrived}))
+        with self.assertRaises(subprocess.CalledProcessError):  # e.g. an occupied GPU: unchanged
+            verify(side_effect=failed(stderr='GPU already occupied'))
+        with self.assertRaisesRegex(RuntimeError, named):  # an exec that exits 0 is still refused
+            verify(return_value=unittest.mock.Mock(stdout=arrived))
+        with self.assertRaisesRegex(RuntimeError, 'GPU 校验未通过'):
+            verify(return_value=unittest.mock.Mock(stdout='no marker\n'))
 
     def test_relay_log_prints_each_complete_line_once(self):
         log = ctl.STATE/'deploy.log'

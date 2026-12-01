@@ -1071,3 +1071,398 @@ PRIMARY tool」。回退办法：三份补丁按相反顺序 `patch -R -p1`；�
 - 链脚本的 stop 检查与紧随其后的新一次申请之间还有几秒的竞态窗口（未实测）；要消掉得改用 `compute_ctl` 自带的重试。
 - `build87_s3_mail/run_colab.sh` 的两处等待仍是前台 `sleep`，信号最多被推迟一个等待周期才处理（停机只晚不丢）。
 - `protocol/fixtures/gen/gen_fixture_019.py` 还没有 020 那样的自带隔离（未找到实际写入点）。
+
+### 7.24 已提交推送；第二批起机令与压缩后的做法（2026-11-30 11:4x）
+
+**提交与推送。** 11:33 合成一次提交 `2060dc89`（236 个文件；pre-commit 完整 check 1241 秒全过），已推到 `origin/main`。
+没有随提交的：`colab/` 下 7 个文件与 `benchmarks/colab_ops/start_retry_mutation/README.md`（另一会话 11-20 给起机命令加
+`--vm a100-80` 的改动，无审查记录），原样留在工作树。本节及之后对计划文件的追加是提交之后写的，尚未提交。
+
+**起机令（用户原话）。** 主会话问「要给第二批对照下起机令吗？」（选项：今晚挂夜间窗口 / 先不起机；说明里写了 Qwen 约 2 小时
+45 分、Gemma 约 2 小时可接在后面、跑完自动停机），用户答：「现在就可以挂起机脚本，但是先确定进程落盘，等我 /compact」。
+主会话的理解（不是用户原话）：这是第二批三臂（base / r2 / s1）这一趟的起机令，Qwen 与 Gemma 各跑一次，现在就可以开始申请、
+不必等到夜里；申请窗口到 12-01 08:00，跑完或窗口过了即用完。压缩之后、发起之前不再另问。
+
+**压缩后照做（主会话，红线动作不外包）。**
+1. 核对：`git log -1` 是 `2060dc89`；租约 stopped、服务端会话与可见节点为 0（`deploy.sh status` 只取这几个字段）；没有链或
+   监视进程；`results/` 下没有 `phase2-b2*` 的旧标记。关键文件 sha256 前缀：`r2.patch` `b987d8aa3642e815`、`s1.patch`
+   `12a3dd32c15c3f8e`、链脚本 `5ef3512924e4b646`、`analyze_arms.py` `e2d7951dd830645c`、`tasks/v5.jsonl` `352e685c831ef57d`、
+   建树脚本 `e822601a69d67e82`。
+2. 建树：用 `phase2_build_tree.sh` 在草稿区一个**新**目录（如 `…/scratchpad/b2run/`）下从主检出重建 `base`（零补丁）、`r2`
+   （`r2.patch`）、`s1`（`r2.patch` 再 `s1.patch`）。快照 sha256 前缀应为 `e855a27aa7486f89` / `75c636d408c592d8` /
+   `75c636d408c592d8`。草稿区里旧的 `b2trees*` 的评测驱动是修补前的，不要用。
+3. 一个后台命令（开头写 pid 文件，结尾写 `ALL_DONE gemma=<码> qwen=<码>` 到 `results/phase2-b2.ALL_DONE`），依次：
+   - Gemma 先试一轮：`START=1 START_TRIES=4 RETRY_WAIT_SEC=900 MODEL=google/gemma-4-31B-it-qat-w4a16-ct MINUTES=210
+     PASS_BUDGET_SEC=3600 ARMS="base=<根>/base r2=<根>/r2 s1=<根>/s1" OUT=benchmarks/data/toolsel-phase2-b2-gemma31b-20261130
+     CHAIN=benchmarks/context_economy/toolsel/results/phase2-b2-gemma`（任务集默认 v5）。白天 Gemma 在 11-24 一次就分到过。
+   - 然后 Qwen：`MODEL=RedHatAI/Qwen3.8-27B-INT4 MINUTES=240 PASS_BUDGET_SEC=4200`，`OUT=…-qwen27b-20261130`，
+     `CHAIN=…/phase2-b2-qwen`，按 §7.21 的办法循环（每轮 `START_TRIES` 按离 12-01 08:00 的剩余秒数算、上限 10；返回码 14 且
+     链日志最后一条 `no READY host` 带 `transient=1` 才进下一轮）。
+   - Gemma 第一轮没分到的话，Qwen 结束后再按同样的循环试 Gemma 到 12-01 08:00。
+   - **任何一步返回码不是 0 也不是 14（跑挂了、停机失败等）就整个停下，不再起下一台**——第八轮的断网闸与 63 件注册表是第一次
+     上真机，出问题时不要让第二个模型重蹈覆辙。返回码 15（停机失败）之后绝不再调用。
+4. 同一动作序列里起 `scripts/watch_until.sh`：`--pidfile`、`--cmd` 读 ALL_DONE 与两份 DONE、`--done '^ALL_DONE'`、
+   `--fail 'STOP_FAILED'`、`--file` 给两份链日志与六份臂日志、`--stall 2700`、`--deadline 90000`。
+5. 被唤醒后：读时间线（过滤主机名）、核对 `stop rc=0`、租约 stopped、服务端为空；每个模型三臂各 510 行才算有数据。
+6. 有数据：分析员跑 `analyze_arms.py`（`--arms base,r2,s1`；`--expect-text-diff` r2 与 s1 都是
+   `system_prompt,tools.edit_file.full,tools.file_extract.full,tools.rag_search.full,tools.remember.full,tools.write_file.full`；
+   `--expect-meta-diff s1=core,agent_cfg_fingerprint`；`--cross-session-ref` Qwen 15 / Gemma 10；旧基线与本批不可比，
+   `--prev-baseline` 怎么给照脚本的要求）。脚本里的盯防表是第一批的，第二批要另算的：remember、memory_write（两模型现为 12/12）、
+   「目标之外多存」、`memory_write.zh.2` 这类「记一下：…」任务、file_extract、s1 相对 r2 的离线路由集合变了多少条任务、
+   memory_write 任务的生成次数与预检打回次数；Gemma 上顺带复查 `prompt:apply-code-fix.ja.1`（第一批 3/3 → 0/3）。
+7. 合入判定（主会话）：r2 的标准同第一批（两模型都在噪声内）；s1 更严（定稿 §4：memory_write 不得下降超过 1 行、
+   「目标之外多存」不得上升、整体不出噪声）。只合通过的；`s1.patch` 改的是 `config.yaml`，由主会话亲手应用。合入后跑测试。
+   **提交与推送仍等用户明说。**
+8. 没数据（窗口过了）：如实报告，等用户定。23:00–06:00 的推送会被静音（退出码 9），不重试、不绕过。
+
+**阶段复审与阶段清理（推送后按规定发起）。**
+- 阶段复审（stage-reviewer，区间 `ad6709a4..2060dc89`）11:36 发起，写本节时还在跑；明细会写到草稿区
+  `stage-review-1130/findings.md`。回来后：每条 Critical / Major 派一个 reviewer 当反方，主会话核实幸存的，修补走两道门，
+  提交等用户令。
+- 阶段清理清点（scout）已回，全程只读，**什么都没删**；清单在草稿区 `stage-cleanup-1130/inventory.md`（草稿区会被系统清理，
+  丢了就重新清点）。要点：git 层面无可清（单 worktree、只有 main、无 stash）；没有残留进程，11-19 记的 7 个挂住的进程已不在。
+  建议删除约 0.49 G（草稿区的工作树副本 `b2trees*`、`verify-1130`，提交辅助文件，本 app 的一份 DerivedData 183 M，
+  `backend/models` 下一个只剩分词器、config 已不引用的目录 31 M，缓存）；需用户单独点头约 4.0 G（两个含扫描原值的 `_PRIVATE`
+  临时文件、`retired/phase2_count_sentence.py` 唯一副本、`trees-1129` 合入前状态副本、`toolsel/results` 链日志、`releases` 里
+  79–81 三个 DMG 2.0 G、Colab CLI 日志 110 M、与别的项目共享的缓存）；有意保留约 54 G。草稿区 19 棵树里共 38 个指向主检出
+  `backend/.venv` / `backend/models` 的软链，删除前逐个 `unlink`。**清单待用户确认，确认前不删；起机要用的新树不在清单里。**
+
+### 7.25 阶段复审（ad6709a4..2060dc89）的发现与处理（2026-11-30 下午；未提交）
+
+用户 11-30：「那就先等阶段复审结束之后再 /compact」——起机链在处理完本节并压缩之后才发起。
+阶段复审（stage-reviewer，只读）：无 Critical，2 条 Major、5 条 Minor；独立重算过的三臂数字、基线数字、S3 验证数字、token 账、
+合入状态、密钥代码、付费链脚本的停机路径、各变异记录的计数都与记录一致。每条 Major 已各派一个 reviewer 当反方（进行中）。
+
+**M1 本阶段每次付费起机都跑在未审、未提交的 `colab/` 改动上，记录里没写。** 主会话核对属实：入库的 `lease_options.json` 带
+`"vm": "a100-40"`，HEAD 的 `colab/compute_ctl.py` 里没有 `vm` 键（0 处），工作树里未提交的版本有（5 处），那组文件改于 11-20 晚、
+早于 11-21 的第一次起机。也就是说 11-21 的基线、11-24 的 Gemma 三臂、11-30 的 Qwen 三臂，以及「两次真实起机走通主路径」
+「stop_requested 的 grep 实测」，取证对象都是这份另一会话写的、没过审查的版本，不是 HEAD。主会话此前一直没意识到这一点
+（提交说明里只把它写成「未随本次提交」）。处理：反方 reviewer 同时对这组改动做第一遍审查；之后主会话逐行二审（付费算力红线）。
+**是否提交这组改动、第二批起机之前要不要先过完这两道门，要用户定**（主会话建议：先过门再起机）。
+
+**M2 跑出入库数据的驱动版本（桩 v8）不在任何 git 修订里。** 属实：整阶段压成一次提交，git 里只有第八轮之后的 v9；v8 的唯一
+副本在草稿区 `trees-1129/base`（会被系统清理，且在清理清单的「待点头」里）。两份 `ARMS.md` 开头的重跑命令在 HEAD 上因桩版本
+不符被拒（加 `--allow-incomplete` 后数字逐格相同）。处理：已把 `meta.code_hashes.files` 列的 10 个文件（sha256 逐个相符）连同当时的
+分析脚本与两个测试文件存进 `benchmarks/context_economy/toolsel/asrun/stub-v8-20261124/`（带 SHA256SUMS 与 README）。
+存不回来的：v3 基线那趟的 `scoring.py`、S3 验证用的桩 v2 与第一轮任务文件。教训：评测驱动每改一轮、跑过数据之后，下一轮动手前
+先提交或存档，不要把多轮压进一次提交。
+
+**Minor 及处理。**
+- m1 `build87_s3_mail/run_colab.sh` 只接 INT / TERM / HUP，别的信号会不停机就退出；先等子进程再停机；锁在停机前就放了。
+  §7.23 里「停机只晚不丢」对这些信号不成立，更正。这份脚本是 S3 验证的一次性脚本，不计划再用；记为残留，再用之前照
+  `toolsel/run_baseline_colab.sh` 的写法改。
+- m2 `DEFERRED.md:396` 与 build 85 计划 :295 说「README 已写明」，但那段补记在未提交的 `start_retry_mutation/README.md` 里
+  （随 colab 那组被排除出提交）。随 M1 的处置一起解决。
+- m3 留痕的反面证据写窄了，更正 §7.19 / §7.21 的说法：Gemma 上不止 `prompt:apply-code-fix.ja.1`，`write_document.zh.1` 在
+  m1 → r1 也是 3/3 → 0/3；base → r1 按任务多数是 1 升 2 降。「机制与被改写的规则不对应」站不住——失败机制是不先建计划、
+  步数用尽，与 Gemma r1 臂计划类调用成体系下降（update_plan 79 → 66、complete_step 45 → 24）同向，而 r1-prompt 正好改写了
+  「先建计划」那条。合入判定按通过数规则仍成立（440 → 437，在噪声内），但「Gemma 上系统提示词改写让它少建计划」是一个没有
+  排除的可能，不能按单任务噪声一笔带过。可行的检验：第二批 Gemma 那一趟加第四条臂「base 逆向打 `r1-prompt.patch`」
+  （同会话直接比；Gemma 每臂约 36 分钟，约多 4 个计算单元）——这超出了用户已给的三臂范围，要用户点头。
+- m4 提交说明（已推送，改不了）里对不上的几处，以此为准：「Swift / 前端 23 个」的分项加起来是 24，原始日志已不在、无法裁决；
+  S3 对 `run_applescript` 声明的改动是带条件的说法（`apple_script.py:31`），不是无条件的「不用于发邮件」；
+  `protocol/fixtures/gen/` 下的生成脚本是两个不是三个；任务集 v1 就是 170 条（150 是修订前的数）。
+- m5 S3 验证的两条发现（30 次里 20 次先去查收件人地址；1 次运行在终端里翻应用数据目录找联系人文件）说过交给精准工具路由项目，
+  但那份草稿里没记——已补进 `docs/plans/2026-11-18-precise-tool-routing.md`。
+
+**范围外但要紧：HEAD 上更早阶段入库的文件里有真实的 tailnet 主机名。** 主会话只按文件数核对：76 个文件命中主机名形态，
+集中在 `benchmarks/data/context-knee-202611*/`（11 月上旬的上下文测量批次），另有 `w3-vision-smoke-20261031/`、
+`session_forensics/2026-10-30/`。这是公开仓库，违背「主机名不得归档」。本阶段新增的 48,134 行里是 0。处理要用户定：
+(a) 再提交一次把这些文件里的主机名替换成占位符（最新版本干净，但历史里仍在）；(b) 像 11-13 那样重写历史并请 GitHub 清除旧提交
+（彻底，但不可逆、要重新克隆）；也可以先 (a) 后 (b)。在用户定之前不动。
+
+**M1 的反方结论（reviewer，默认立场是推翻）：推翻不了，核心事实成立；一处表述要收窄。**
+- 更硬的证据：链脚本 `read_lease` 是 `d.get(k)`，租约若由 HEAD 代码发起，入库的会是 `"vm": null`；实际是 `"a100-40"`。
+  `git log --all -S` 在全部历史里找不到写 `vm` 的代码；工作树里唯一写它的是 `compute_ctl.py:418`。那组文件 11-20 22:32 之后
+  没再动过，所以 7 次租约跑的就是现在这份 diff。
+- 收窄：不是「本阶段每一次付费起机」，是「toolsel 基线与第 2 期的 7 次租约」（7 份 `lease_options.json`，`started` 两两不同；
+  §7.25 上文说的「3 次」也不对，以 7 次为准）。build 87 的 S3 验证在 11-19 起的机早于这组改动，产物里没有租约记录，无从判断。
+- 对数据有效性的影响低：默认路径（不给 `--vm`）相对 HEAD 没变的有申请命令、显存窗口、重试 / 停机 / 回收判据；变了的只有
+  租约记录与 `status` 多一个 `vm` 字段、VM 上检查被拒时多打一行、同一情形下异常类型不同但后续处理相同。问题在流程与记录。
+
+**`colab/` 那组改动的第一遍审查（同一 reviewer）：没有 Critical / Major。** colab 测试 173 过。Minor：选 `a100-80` 时日志写
+「开始申请 A100 80GB VM」，但 CLI 只能申请「一张 A100」（会误导）；把远端输出的一行放进异常、进而进 ERROR 日志，违背该文件
+自己「不记子进程异常 repr」的原则（内容只限型号与显存，风险低）；这是护栏类改动却没有变异证明；`--vm a100-80` 每次分到 40 GB
+都会先计费再释放、可能反复花钱（README 有说明）。Nit：未知机型抛未捕获的 KeyError；缺三项测试（重试时 `vm` 保留、`status`
+含 `vm`、拒绝后的异常仍触发回收）；`start_retry_mutation/README.md` 里混了一段与 `--vm` 无关的补记。
+主会话的二审（逐行，付费红线）与变异证明还没做；是否提交等用户定。
+
+**M2 的反方结论（reviewer）：五点事实都属实，定性要改。** 不是「结论不可复算」，是报告的逐字节复现与实验条件（v8 桩：56 件
+注册表、无断网闸）的源码出处找不到；数字都能由 `runs.jsonl` 重算。存档提交之后剩下的只算 Minor。反方核对了存档：
+`SHA256SUMS` 15 / 15 通过，`meta` 列的 10 件与 6 条臂的 meta 逐个相符，按存档建叠加树后两份 `ARMS.md` 原样重跑 `cmp` 相同；
+没有测试或脚本会扫描 / 引用这个目录。按它的意见补了：存档 README 写全「没能存下的更早版本」（v1 / v2 / v3 基线的驱动与判分、
+S3 的桩 v2 与任务文件）、写明逐字节复现的办法；`asrun/conftest.py` 让里面的 `test_*.py` 不被收集；`toolsel/README.md` 与
+`patches/phase2-batch1/README.md` 各加一段指向存档（没有改两份 `ARMS.md`，它们是生成物）。**存档与本节都还没提交。**
+
+**阶段复审到此的状态。** 两条 Major 都经反方确认成立：M2 已补救、待提交；M1 待用户定（见下）。五条 Minor 已记档或更正。
+等用户定的事，按紧要程度：
+1. `colab/` 那组改动：起机前先由主会话逐行二审并做变异证明、然后随存档一起提交？（主会话建议：是。一审已过、无 Critical / Major。）
+2. 公开仓库旧文件里的真实主机名（76 个文件）：先提交一次替换成占位符，还是重写历史并请 GitHub 清除，或两步都做。
+3. 第二批 Gemma 那一趟要不要加第四条臂（逆向打 `r1-prompt.patch`）来检验「系统提示词改写让 Gemma 少建计划」。
+4. 阶段清理清单（§7.24 末尾）。`trees-1129` 的评测文件现已存档，它不再是唯一副本（生产文件可由 `patch -R` 重建）。
+5. 本节与存档、路由草稿补记的提交与推送。
+
+### 7.26 用户对 §7.25 三问的答复；起机步骤的改动（2026-11-30 下午；未提交）
+
+**用户原话。**「1. colab部署脚本在改动的时候已经审查完了，可以不用管，按照已审处理 2. 按建议 3. 主机名不算重要隐私，可以不管」
+「等你子代理结束后我再 /compact ，之后让你起机」。
+- 第 1 条：`colab/` 那组 `--vm` 改动按已审处理——M1 就此关闭，主会话不再做二审与变异证明，起机不必等它。用户没有说提交，
+  这组文件仍留在工作树，等用户下提交令时一并处理。
+- 第 2 条：第二批 Gemma 那一趟加第四条臂，检验「系统提示词改写让 Gemma 少建计划」。
+- 第 3 条：tailnet 主机名不算重要隐私，旧文件里的不用处理（不替换、不重写历史）。往后归档产物也不必为主机名专门脱敏；
+  密钥、令牌、个人数据的红线不变。
+
+**第四条臂 `p0`。** 补丁 `patches/phase2-batch2/p0-revert-r1-prompt.patch`（sha256 前缀 `d1db7a38832f5941`）：对现行主检出逆向应用
+第一批的 `r1-prompt.patch` 得到的正向补丁，只动 `backend/framework/memory/session.py` 与快照——即「第一批的机械删减与工具声明改写
+都在、系统提示词回到改写之前」。主会话机械生成并核对：应用后快照 sha256 前缀 `a942cc8af45dfe59`，正是第一批记录里 r1t
+（m1 + r1-tools）的值；在新建的树里 `test_model_visible_text.py` 5 过。它只是对照臂，永不合入。
+读法：同一会话里 base（= 现行，含系统提示词改写）对 p0。若 p0 的计划类调用（update_plan、complete_step）与
+`prompt:apply-code-fix.ja.1`、`write_document.zh.1` 明显好于 base，说明第一批的系统提示词改写确实让 Gemma 少建计划，
+要考虑对 Gemma 回退或重写那一条；两臂相当，则 11-24 那次是会话内波动。
+
+**对 §7.24 起机步骤的改动。**
+- 第 2 步建树时多建一棵 `p0`（`p0-revert-r1-prompt.patch`），快照应为 `a942cc8af45dfe59`。
+- 第 3 步 Gemma 的参数改为四臂：`ARMS="base=<根>/base p0=<根>/p0 r2=<根>/r2 s1=<根>/s1" MINUTES=240 PASS_BUDGET_SEC=3000`
+  （四臂预算 12000 秒，留给起机就绪 2100 秒；Gemma 第一批每臂约 36 分钟）。Qwen 不变，仍是 base / r2 / s1 三臂。
+- 第 6 步 Gemma 的分析：`--arms base,p0,r2,s1`，`--expect-text-diff p0=system_prompt`（以起机后 meta 的实际差异为准，
+  不符就照脚本的拒绝原因改声明，不放宽检查）。
+- 起机令的范围相应是：Gemma 四臂一次、Qwen 三臂一次，窗口到 12-01 08:00。
+
+### 7.27 第二批起机链已发起（2026-11-30 14:11；未提交）
+
+用户 `/compact` 后说「开始」。主会话照 §7.24 + §7.26 做了：
+- 核对通过：HEAD `2060dc89`；上一趟租约 stopped、服务端会话为空；无残留进程与 `phase2-b2*` 标记；七个关键文件的哈希与 §7.24 /
+  §7.26 记的一致。上一趟记录里留着的 `stop_requested` 不妨碍新申请（新 `start` 换会话号、整条记录重写，`compute_ctl.py:269-274`）。
+- 建树：草稿区 `scratchpad/b2run/{base,p0,r2,s1}`，快照前缀 `e855a27aa7486f89` / `a942cc8af45dfe59` / `75c636d408c592d8` /
+  `75c636d408c592d8`；只有 s1 的 `config.yaml` 没有 `memory_write` 那行；四棵树的驱动 `run_toolsel.py` 都是 `50f82f14c01239ef`。
+- 起机外层写成了文件 `benchmarks/context_economy/toolsel/results/phase2-b2.launch.sh`（该目录不进 git；主会话亲手写，未过审查员——
+  它不碰 VM，只决定要不要再调链脚本）。发起前用替身链脚本走了六种走向（全程暂时拒绝后跑成、Gemma 非暂时失败、停机失败、
+  重试等待中被 stop、窗口已过、Gemma 重试轮里驱动失败），结局与调用次数都对；信号转发那条路没有测，要中止时直接给链脚本发 TERM。
+- **比 §7.24 更严的一处：** 返回码 14 但最后一条 `no READY host` 不带 `transient=1`（分到了却没就绪，或有人显式 stop——链脚本退出时
+  自己也会 stop，事后分不清这两种）时整个停下，不再起另一个模型；被唤醒后由主会话判断要不要在起机令范围内重发。
+- 进程：外层 pid 写在 `results/phase2-b2.pid`，时间线在 `results/phase2-b2.wrapper.log`（链脚本每轮清空自己的日志，外层留每轮要点）；
+  结局写 `results/phase2-b2.ALL_DONE`。看守循环 `scripts/watch_until.sh`（间隔 120 秒、停滞 2700 秒、总时限 90000 秒）同时起了。
+- 被唤醒后的做法不变：§7.24 第 5–8 步与 §7.26 的分析改动。
+
+### 7.28 第二批起机链的结局：Qwen 两臂有数据、第三臂时 VM 失联；Gemma 单独重发（2026-12-01 07:1x；未提交）
+
+**时间线（外层 `results/phase2-b2.wrapper.log`）。** 11-30 14:11 起共 57 次申请：Gemma 第一轮 4 次、Qwen 六轮共 53 次，前 56 次全被
+服务端暂时拒绝（无 VM、无计费，每轮退出前 `stop rc=0`）。12-01 05:05 Qwen 第 6 轮第 8 次申请分到 A100 40G，05:21 READY。
+- `arm-base`：05:21–06:04，510 行，rc=0。
+- `arm-r2`：06:04–06:47，510 行，rc=0。
+- `arm-s1`：06:47 起，跑到第 187 行中止（rc=3）：`excel_research.zh.1` r2 一次 303 秒驱动超时，随后 4 次连接失败——本机解析不到
+  VM 的 tailnet 主机名，即节点已从 tailnet 消失。驱动按「连续 5 次驱动异常」自停。此时离起机约 1 小时 55 分，租约本应到 09:05。
+- 07:05:31 链脚本停机：1 秒内「已确认 VM 从 Colab 服务端移除」「ephemeral-logout-confirmed」，`stop rc=0`；随后核对租约 stopped、
+  服务端会话 0、可见节点 0。外层按停止规则（返回码 11）写 `ALL_DONE gemma=14 qwen=11 HALT after qwen`，没有再起机。
+- VM 为什么提前没了，没有查明。余额没有再读（授权是 11-29 那一次的）；按 11-21 的 381 与之后三趟共约 7 小时估算，余额不至于见底。
+  要查的话：Colab CLI 日志里 07:00 前后的状态码（分析员）。
+
+**现有数据。** Qwen：base 与 r2 各 510 行、同一次 VM 会话，r2 的对照可以做；s1 只有 187 行（其中 5 行是基础设施错误行），
+不能当一条臂用，s1 在 Qwen 上的判定缺数据。产物在 `benchmarks/data/toolsel-phase2-b2-qwen27b-20261130/`。
+
+**07:07 单独重发 Gemma 四臂（主会话判断，在起机令范围内）。** 理由：起机令是「Gemma 四臂一次、Qwen 三臂一次，申请窗口到
+12-01 08:00」，Gemma 还一次没跑、窗口还剩 53 分钟；外层停下是为了让主会话判断，而这次失败是 VM 失联，不是评测驱动的问题
+（第八轮的断网闸与 63 件注册表在真机上干净跑完了两臂）。直接调链脚本一轮：`START_TRIES=4 RETRY_WAIT_SEC=900 MINUTES=240
+PASS_BUDGET_SEC=3000`，四臂顺序 base / p0 / r2 / s1，`OUT=benchmarks/data/toolsel-phase2-b2-gemma31b-20261130`，
+`CHAIN=results/phase2-b2-gemma`，pid 在 `results/phase2-b2-gemma2.pid`；看守循环同时起。最后一次申请约在 07:55，之后不再申请。
+风险：VM 若又在 2 小时左右失联，base / p0 / r2 三臂（各约 36 分钟）能跑完，s1 会被截断。
+**没有做的：** Qwen 的 s1 没有重跑——那等于 Qwen 第二趟（要带 base 同会话才可比），超出起机令，等用户定。
+
+### 7.29 VM 失联的原因查明；Qwen 第二批 base 对 r2 的数字（2026-12-01 上午；未提交）
+
+**VM 是部署工具自己回收的，不是 Colab 收走的。** `.colab-compute/deploy.log.previous`：06:58:35、06:59:30、07:00:25 三次
+「服务健康未确认」→ 07:00:25「启动失败，开始回收（计算端连续三次健康检查失败）」→ 07:00:28 请求释放 → 07:00:30 确认移除。
+即 `compute_ctl.check_compute`（`colab/compute_ctl.py:1136-1151`）：一次检查里三次尝试都没拿到 `{'infer': True, 'rag': True}` 就回收。
+Colab CLI 日志同一时刻是本机发出的 unassign（204），全段没有 4xx / 5xx（分析员）。
+- 三次尝试相隔约 55 秒（各自 30 秒超时加调用开销），说明每次都是「经 Colab 内核通道执行健康任务」这一调用超时或报错，
+  不是服务明确答了不健康。
+- 同一时段评测还在正常出结果：s1 臂在 06:59:54 之前的各行都跑完了（最后两行通过），第一行超时的是 06:59:54 起跑的那一行。
+  所以至少前两次健康未确认时推理服务是在答请求的——**读数指向健康检查通道的误判，而不是推理服务挂了**；没有进一步证实
+  （VM 侧的诊断在 `.colab-compute/failure-agent-compute-53d894402fdd.log`，约 100 K，未读）。
+- 这是 `colab/` 守卫代码的行为（另一会话的领域，付费算力红线），本次不改。给用户的问题：一次检查失败就回收是否太敏感
+  （例如改成连续两轮检查都失败、或从本机直接探一次推理端口作旁证）。在改之前，任何一趟长跑都有被同样误杀的风险。
+
+**Qwen base 对 r2（分析员重算；`benchmarks/data/toolsel-phase2-b2-qwen27b-20261130/ARMS.md` 与 `B2-WATCH.md`；
+`analyze_arms.py` 完整性检查 0 项拒绝，实际文本差异与声明的 6 个键一致；盯防项由新脚本 `toolsel/b2_watch.py` 另算，该脚本
+尚未过审查员）。** 括号内 base / r2。
+- 通过 459 / 456（−3）；配对负→正 14、正→负 17，符号检验 p = 0.72；跨会话尺子 15 行，本批臂内重复差折合 42 / 38 行
+  （高于此前记的 22–32）。整任务 3/3 ↔ 0/3 翻转 0 条。第一次生成 prompt token 配对差 −64。
+- 盯防项：remember 5/9 → 7/9；memory_write 11/12 → 12/12；file_extract 6/9 → 7/9；edit_file 12/12、write_file 9/9、
+  rag_search 9/9 不变。目标之外多存 memory_write 5 → 2 行、remember 2 → 0 行。`memory_write.zh.2` 两臂 3/3；
+  `remember.zh.1` 两臂 1/3（其余首选 memory_write）；`remember.ja.1` 1/3 → 3/3。update_plan 19 → 18，complete_step 9 / 9。
+- 降幅集中在 `prompt:apply-code-fix.en.1` 2 → 0、`.zh.1` 3 → 1、`prompt:goal-ambiguity.ja.1` 2 → 0；升幅 `find_files.en.1` 1 → 3、
+  `remember.ja.1` 1 → 3。离线路由集合不同的任务 1 条（file_extract 的错名修正）。
+- **主会话读数：r2 在 Qwen 上在噪声内，盯防项无一变差、remember 与多存两项变好。合入判定还要等 Gemma。**
+- 旧基线并列（第一批 Qwen `arm-base`）只作跨会话汇总，v4 / v5 有 16 条任务内容不同，不可比。
+
+**s1 的不完整参考（187 行里取 60 条任务 × 3 = 180 行的完整子集；不作判定）。** 通过 base 169 / r2 173 / s1 173。
+memory_write 目标 12/12 三臂相同，但 s1 的 12 行里 11 行首发被预检打回（参数形状猜错：用了 content、note 之类），全部重发后
+恢复，生成次数 12 → 24——定稿 §4 风险 2（看不到完整声明就猜参数）在 Qwen 上也成立。`remember.zh.1` 在 s1 上 0/3（三次首选都是
+memory_write）；多存 memory_write 4 / 2 / 3 行；edit_file 10/12（另两臂 12/12）。子集里没有 file_extract 任务。
+
+**§7.29 续：诊断日志的读数（分析员，12-01 上午）。** 回收前存下的 VM 侧诊断（`.colab-compute/failure-agent-compute-53d894402fdd.log`）
+只有两段服务日志尾部、没有时间戳，也没有 nvidia-smi / 内存 / 磁盘。推理段：generate 200 共 491 条、非 200 为 0、无报错字样，
+最后一行仍是一次成功的 generate；最后一条 `/health` 之后连续 133 行没有任何 `/health`（此前相邻两次间隔多在 31–47 行）——约三个
+检查周期里健康探测根本没打到推理服务。RAG 段全是 `/health` 200，无报错。每次尝试约 50 秒，正好是 CLI 调用的上限（30 秒超时加
+20 秒宽限），而服务若只是不健康，`health.py` 最多 20 秒就会答 False。回收开始后 1 秒，诊断任务经同一通道就取回来了。
+**读数：两个服务当时都正常，是「经 Colab 内核执行任务」这条通道间歇超时（约 3 分钟），证据中等偏弱、不足以定论**
+（RAG 侧无时间戳，排除不了）。另记两个取证缺口：`deploy.log` / `worker.log` 每次新租约只留一代 `.previous`，链脚本重试两次后
+当时的日志就被覆盖了（上面三个时刻是主会话在覆盖前抄下的）；`check_compute` 吞掉异常、不记失败的种类。
+
+**用户 12-01 上午的三条（原话）：**「1. 改宽容一点 2. 补跑 另外由于这段时间机器比较难申请，尽可能把实机测试放在一起做，
+不要碎片化实机测试」。主会话的理解：(1) 健康检查改成连续几轮都没过才回收，并记下每次失败的种类；(2) 这是 Qwen 三臂
+（base / r2 / s1，同一会话）重跑一趟的起机令，改动过两道门之后发起；(3) 长期做法，已记入记忆 `batch-real-machine-tests`。
+Gemma 那一趟 07:39 第 3 次申请分到机器，07:56 READY，写本段时前三臂各 510 行、第四臂在跑。
+
+### 7.30 Gemma 第二批四臂跑完；健康检查放宽的改动（2026-12-01 10:2x；未提交）
+
+**Gemma 链。** 07:07 重发后第 3 次申请（07:39）分到 A100 40G，07:56 READY；base / p0 / r2 / s1 各约 36 分钟、各 510 行、
+`status=complete`、错误行 0；10:17:27 跑完，10:17:31 确认 VM 从服务端移除，`stop rc=0`；租约 stopped、服务端会话 0、节点 0。
+这一趟没有出现「服务健康未确认」。11-30 的起机令到此用完。
+
+**Gemma 的数字（分析员；`benchmarks/data/toolsel-phase2-b2-gemma31b-20261130/ARMS.md` 与 `B2-WATCH.md`；两份脚本完整性核对
+0 项拒绝，实际文本差异与声明一致：p0 只差 system_prompt，r2 / s1 是那 6 件，r2→s1 文本差 0 件）。**
+
+| 臂 | 通过 | 相对 base | 首次生成 token 配对差 | 三次重复 | update_plan / complete_step |
+|---|---|---|---|---|---|
+| base | 443 | — | 0 | 148 / 149 / 146 | 68 / 33 |
+| p0 | 437 | −6 | +109 | 146 / 144 / 147 | 80 / 50 |
+| r2 | 441 | −2 | −71 | 148 / 146 / 147 | （见 ARMS.md） |
+| s1 | 443 | 0 | −508 | 148 / 147 / 148 | （见 ARMS.md） |
+
+配对翻转（负→正 / 正→负，符号检验 p）：base→p0 2 / 8（0.109）、base→r2 5 / 7（0.774）、base→s1 7 / 7（1）、r2→s1 9 / 7（0.804）。
+跨会话尺子 10 行，各对净差都在 6 行以内。
+- **p0 对 base（§7.19 / §7.25 m3 的疑点）。** 旧系统提示词（p0）确实多建计划：update_plan 80 对 68、complete_step 50 对 33、
+  首发就是 update_plan 的行 78 对 64——第一批改写让 Gemma 少建计划这件事重现了，不是会话内波动。但通过数并不因此变差：
+  base 443 对 p0 437，生成次数 812 对 854。`prompt:apply-code-fix.ja.1` base 1/3、p0 3/3；`write_document.zh.1` 两臂都是 1/3
+  （11-24 记的两条 3/3 → 0/3 没有重现成整任务翻转）。**主会话读数：改写后计划建得少了，但没有换来更差的结果，还省了生成次数与
+  token；不回退第一批的系统提示词改写。**
+- **r2 对 base。** remember 0/9 → 3/9（`remember.ja.1` 0 → 3，首选从 memory_write 变成 remember；zh.1 / en.1 四臂都是 0/3，
+  多为无调用）；memory_write 12/12、file_extract 6/9、edit_file 12/12、write_file 9/9、rag_search 9/9 四臂相同。多存 memory_write：
+  (a) 不该存却存 0 → 0，(b) remember 任务选成 memory_write 4 → 0；多存 remember (a) 12 → 6。整任务翻转 1 条（`remember.ja.1` 升）。
+- **s1 对 r2。** 整体 441 → 443；memory_write 12/12 → 12/12；多存 memory_write (a)(b) 都是 0 → 0；多存 remember (a) 6 → 6；
+  remember 3/9 → 3/9。memory_write 的 12 行首发全部被预检打回（缺 body / description / name / type，用了 note），全部重发恢复，
+  生成次数 12 → 24；get_tool_schema 四臂都是 0 次（恢复全靠预检报错里列出的参数）。整任务翻转 3 条：`trash_file.en.1` 0 → 3、
+  `prompt:charts.en.1` 0 → 3、`prompt:tool-preference.en.1` 3 → 0。离线路由：只差 memory_write 自身的 5 条，其它工具被挤动 9 条
+  （其中 7 条是 memory_write 挤进、另一件出）。
+- **待查的一处（合入 r2 之前要弄清）：** `prompt:apply-code-fix.*` 这族在带 r2 文本的臂上两个模型都低——Gemma base 7 / p0 8 /
+  r2 4 / s1 5（各 9 行），Qwen en.1 2 → 0、zh.1 3 → 1。每条带新文本的臂都低于每条带旧文本的臂；r2 改了 edit_file / write_file 的
+  声明。prompt:* 类合计 Gemma 99 / 97 / 94 / 94（108 行）。已让分析员逐行看失败形态。
+
+**健康检查放宽（主会话亲手改，`colab/` 红线；用户 12-01「改宽容一点」）。** `colab/compute_ctl.py`：新常量 `HEALTH_FAIL_ROUNDS = 3`；
+`monitor_ready` 在限时租约上连续 3 轮 `check_compute` 都失败才向上抛（原先 1 轮），通过一轮或遇到 switch 即清零，租约到期照常回收，
+`--retain` 分支不变；`check_compute` 每次失败的事件里记 `cause`（`no-answer` / 异常类型名 / `unhealthy:<服务>`）。
+`colab/test_compute_ctl.py` 新增三条测试（不到上限不回收且通过会清零；连续 3 轮即抛并钉住常量为 3；失败种类）。`colab/README.md` 一句。
+改动前副本与差异在草稿区 `health-fix/`（改动前 sha256 前缀：`compute_ctl.py` `6ca4e8c3da60af87`、`test_compute_ctl.py`
+`4c82c3e290655c7f`、`README.md` `b78173abf33b9262`）。主会话跑了相关 6 条测试全过；一审（reviewer）进行中，之后变异证明（verifier）
+与二审。**过两道门之前不发起 Qwen 补跑。**
+
+**§7.30 续：`prompt:apply-code-fix.*` 的失败形态（分析员逐行；逐行表在草稿区 `acf_gemma.txt` / `acf_qwen.txt`，会被清理）。**
+这族三条任务（zh / ja / en）的判分是「第一条实质调用须是 edit_file / write_file」，只读探查豁免。
+- 两个模型、所有臂上 edit_file 的预检打回都是 0，也没有一行跳过「先看文件」——**不是改写后的 edit_file 声明让参数出错**。
+- Qwen（base 6/9 → r2 2/9）：失败行全部是第一条调用了注册表里没有的 `read_file`（base 3 行、r2 7 行；全臂 510 行里它只出现在
+  这族任务；s1 子集里另有 2 行落在 `edit_file.ja.1` / `edit_file.zh.2`，正是 s1 的 edit_file 10/12）。快照与 `r2.patch` 里都没有
+  `read_file` 这个词。
+- Gemma（base 7 / p0 8 / r2 4 / s1 5）：失败行全部是读完文件后去找并不存在的 HTML 文件，没调 edit_file 就把 6 步用完（`no_call`）。
+  `ja.1` 在 base 1/3、p0 3/3——这两臂工具声明完全相同，只差系统提示词，说明这族在 Gemma 上本身波动就有 2 行。
+- `prompt:goal-ambiguity.*`（Qwen ja.1 2 → 0）是另一回事：查 RAG 查到步数用完或转去动手，没有 `read_file`。
+- **主会话读数：** 两个模型的机制不同，都不涉及 edit_file 的参数；Gemma 一侧可由这族自身的波动解释，Qwen 一侧「虚构 read_file」
+  3 → 7 行是否与改写有关，现有一次对照定不了。**r2 的合入判定推迟到今晚 Qwen 补跑之后**——补跑本来就带 base 与 r2，等于把这族
+  在 Qwen 上再测一次：不重现就按总分（两模型都在噪声内）合入 r2；重现就把 r2 里 edit_file / write_file 那两处退回现行文本
+  （现行文本即 base 臂，已测）后合入其余部分，并向用户说明这个组合本身没有单独上过真机。不为它另起一趟机。
+- 没有往今晚的 Qwen 租约里加第四条臂：四臂要求每臂预算 ≤ 52 分钟且 READY 在 15 分钟内，而 Qwen 每臂实测 43–55 分钟、READY 约
+  16 分钟，塞进去有整趟作废的风险。
+- 顺带记给「精准工具路由」：Qwen 在改代码任务上有 3 / 9 的底噪会去调并不存在的 `read_file`（评测里首发即判错；生产里会被预检
+  打回后重试）。读文件没有专用工具（靠 `cat`、file_extract、code_explore）。
+
+### 7.31 健康检查放宽过了两道门；Qwen 三臂补跑已发起（2026-12-01 10:37；未提交）
+
+**健康检查的最终改法（与 §7.30 写的初稿不同）。** 一审（reviewer）对初稿（连续 3 轮失败才回收）无 Critical / Major，指出四处 Minor，
+主会话据此改了设计：
+- 按时长而不是按轮数：`HEALTH_GRACE_SECONDS = 480`，从第一轮失败的起点算，连续这么久每一轮都没通过才向上抛（超时型失败一轮约
+  160 秒，实际约 10 分钟；快速报错型一轮约 15 秒，初稿的「3 轮」对它只有不到 3 分钟）。通过一轮即重新计时。
+- 答复读不懂（JSON 坏了、输出解不了码、多出键）记 `cause=bad-answer`、算一次未确认——此前 `ValueError` 会越过 `except RuntimeError`
+  直接导致回收。
+- 切换换掉被探测的服务：循环开头看到 SWITCHING / SWITCH_FAILED 或 `switch` 变了就重新计时（初稿只处理「检查进行中开始切换」）。
+- 没改的：租约到期回收（硬上限）、`--retain` 分支、两处调用方的回收路径。
+- 测试 `colab/test_compute_ctl.py`：假时钟辅助 `_timed_monitor`，五条——宽限内不回收且通过会重新计时、快速失败同样宽限、超过宽限
+  在第三轮抛出并钉住 480、切换后重新计时、失败种类六种取值加两种坏答复。`colab/README.md` 相应一段。
+- 变异证明（verifier，串行，逐个还原到 sha256 `fc9fd5610b1fa37e`）：8 个全杀——M1 `>= 0`（4 条红）、M2 去掉通过后的重置、
+  M3 `if False`、M4 去掉切换后的重置、M5 常量 60（4 条红）、M6 起点改成轮末、M7 记 `str(exc)`、M8 `except KeyError`，各自预期的
+  测试变红。整门 `pytest colab` 基线与收尾都是 178 过。主会话亲自复跑了 M1（4 红 → 还原后 8 过，哈希复原）。
+- 二审：主会话逐行读了 `monitor_ready` 的最终代码。两个文件的 sha256 前缀：`compute_ctl.py` `fc9fd5610b1fa37e`、
+  `test_compute_ctl.py` `94db99ae8985a519`。差异在草稿区 `health-fix/health-fix.v2.diff`。
+- 残留：一审的 nit——`_timed_monitor` 之外的旧测试里 `stop.assert_not_called()` 是空断言（回收在调用方）；新代码还没在真机上
+  遇到过健康失败，今晚这趟若遇到，`deploy.log` 里会有 `cause` 与 `unconfirmed_s`。**提交等用户令**（与 `colab/` 那组一起）。
+
+**`b2_watch.py` 的两道门。** 一审无 Critical，Major 1 条（「多存」口径把 remember 任务选成 memory_write 也算进去，会让 s1 的判据读反），
+Minor 4 条；分析员已全部修补（多存拆 (a)(b)(c)、完整性核对复用 analyze_arms 的常量与函数并新增 `--expect-meta-diff`、路由差异
+分两类、默认两两对比、预检打回按参数集合归并）。二审：主会话读了判据那段（`watch_tables`），口径与定稿 §4 / §6 一致，其余按摘要。
+
+**Qwen 三臂补跑（用户 12-01「补跑」）。** 10:37 发起：外层 `results/phase2-b2r.launch.sh`（由 `phase2-b2.launch.sh` 删去 Gemma 部分而来，
+用替身链脚本走过六种走向），树仍是草稿区 `b2run/{base,r2,s1}`（快照前缀核对无误），`OUT=benchmarks/data/toolsel-phase2-b2-qwen27b-20261201`，
+`CHAIN=results/phase2-b2r-qwen`，申请窗口到 12-02 08:00，停止规则同前；pid 在 `results/phase2-b2r.pid`，结局写
+`results/phase2-b2r.ALL_DONE`；看守循环同时起。这趟跑的是放宽后的健康检查。
+被唤醒后：核对停机与三臂各 510 行 → 分析员跑 `analyze_arms.py`（`--arms base,r2,s1`，声明同 §7.24）与 `b2_watch.py`
+（加 `--expect-meta-diff s1=core,agent_cfg_fingerprint`）→ 判定：
+- r2：两模型总分都在噪声内（已成立）；另看 `prompt:apply-code-fix.*` 在 Qwen 上 base 对 r2 是否再次出现 `read_file` 行数悬殊
+  （§7.30 续）。不重现 → 合入 r2；重现 → r2 去掉 edit_file / write_file 两处后合入，并向用户说明。
+- s1：对 r2 比——memory_write 目标不降超过 1 行、多存 (a) 不升、整体不出噪声（Gemma 已满足）；另向用户报告代价：memory_write
+  每次调用首发几乎必被预检打回、多一次生成（两模型一致）。合不合由主会话按判据定，代价如实写进报告。
+
+### 7.32 Qwen 三臂补跑的结果与第二批的判定（2026-12-01 晚）
+
+**补跑经过。** 外层共 4 轮（前 3 轮各 10 次申请全被暂时拒绝、无 VM、无计费）；第 4 轮 17:55 第一次申请即分到 A100 40G，18:08 就绪，
+base 18:08–18:57、r2 18:57–19:45、s1 19:45–20:31，三臂各 510 行、`status=complete`，20:31:24 `stop rc=0`；事后核对租约 stopped、
+会话 0、可见节点 0。`deploy.log` 里「服务健康检查通过」139 次、「服务健康未确认」0 次——放宽后的健康检查这趟没有遇到真实失败，
+仍属未经真机故障检验。起机令（用户 12-01「补跑」）至此用完。
+
+**Qwen 的数字**（分析员；数据根 `benchmarks/data/toolsel-phase2-b2-qwen27b-20261201/` 下 `ARMS.md`、`B2-WATCH.md`、`ACF-ROWS.md`，
+后者由同目录 `acf_rows.py` 生成；完整性核对 0 项拒绝，文本差与声明一致，s1 的 core 只少 memory_write）。
+
+| 臂 | 通过 | 相对 base | 首次生成 token 配对差 | 三遍各自通过 | 生成次数 |
+|---|---|---|---|---|---|
+| base | 460 | — | 0 | 154 / 152 / 154 | 779 |
+| r2 | 456 | −4 | −64 | 150 / 154 / 152 | 764 |
+| s1 | 468 | +8 | −502 | 156 / 157 / 155 | 785 |
+
+- 配对翻转（升 / 降，符号检验 p）：base→r2 9 / 13（0.523）、base→s1 19 / 11（0.200）、r2→s1 20 / 8（0.036；同一任务三遍当独立，p 偏乐观）。
+  整任务 0↔3 翻转只有 r2→s1 的 `move_file.ja.1`（0 → 3）。跨会话尺子：与 11-30 同名臂逐行翻转 base 13 行、r2 18 行；臂内三遍之间
+  折合 30–40 行。s1 的升项多数落在与 memory_write 无关的任务上（send_email、move_file、excel_research、apply-code-fix），不能归因于去掉
+  memory_write 本身——读作「没有变差」，不读作「变好」。
+- 盯防项：remember 三臂都是 7/9（`remember.zh.1` 都是 1/3）；memory_write 12/12、write_file 9/9、rag_search 9/9 三臂相同；
+  file_extract 6 → 7 → 8；edit_file 12 / 12 / 10（s1 两行首调注册表外的 `read_file`，11-30 的残缺 s1 也是 10/12）。
+  多存 memory_write (a)(b) 1/2 → 0/2 → 0/2；多存 remember (a) 3 → 0 → 1。
+- s1 的代价：memory_write 任务 12 行里 11 行首发猜错参数名（传 content / title / category / note，缺 body / description / name / type）被预检
+  打回，11 行全部重发成功；这类任务的生成次数 12 → 24；取声明（get_tool_schema）只有 1 次。路由：5 条任务只差 memory_write 本身，
+  9 条有别的工具被挤动（7 条是 memory_write 进来把 press_keys×3、rag_get_context×2、web_research、code_explore 挤出）。
+- 改代码族 `prompt:apply-code-fix.*`（3 条任务 × 3 遍）：通过 base 5 / r2 3 / s1 6；首调 `read_file` 的行 4 / 6 / 3；edit_file / write_file
+  参数被预检打回 0。11-30 是 base 6 / r2 2（3 / 7 行）。失败行都是同一形态：只生成一次、首调不存在的 `read_file` 被打回即结束。
+
+**判定。**
+- **r2：去掉 edit_file / write_file 两处后合入。** 总分两模型都在噪声内。改代码族上 base 对 r2 的方向两次相同（Qwen 6→2、5→3），Gemma
+  带 r2 文本的两臂也低（7 / 8 对 4 / 5）；反面证据是今天文本相同的 s1 得 6/9，而且这族实际只有 3 条任务、一条任务整体翻面就是 2–3 行。
+  证据不足以说改写有害，也不足以排除；按 §7.31 事先写下的规则与「精简不能换功能」的原则取保守一侧：这两件的声明退回现行文本。
+  放弃的节省：每轮 38（Qwen）/ 42（Gemma）token；保留的是 remember 的分界句（多存 remember (a) 两模型都降）、rag_search 并句、
+  file_extract 错名修正、系统提示词 Presentations 一条，每轮约省 26–29 token。
+  **「r2 去掉这两处」这个组合本身没有在真机上跑过**——它与 r2 臂的差别只是这两件声明等于 base 臂的文本；不为它单独起机。
+- **s1：合入。** 对 r2 比：memory_write 目标 12/12 → 12/12（两模型）、多存 (a) 0 → 0（两模型）、整体 Qwen +12、Gemma +2，三条判据都满足；
+  每轮固定成本再省 437–438 token。代价如上：之后模型每次写长期记忆，几乎都要先被打回一次、多一次生成（两模型一致，都能恢复）。
+  这一点如实报给用户；不想要就把 `config.yaml` 那一行加回去。
+- 记给工具路由项目：(1) 只看得到目录行的工具，模型首发直接猜参数名、几乎不去取声明；(2) Qwen 在改代码类任务上有 3–4/9 的底噪会去调
+  不存在的 `read_file`，与本批文本无明确关系。
+
+**合入动作（主会话亲手，未提交）。** 由 `r2.patch` 程序化生成 `patches/phase2-batch2/r2-lite.patch`（删 `file_edit.py` 整节、快照里 edit_file
+那一对行改成上下文行、write_file 那一段删去），`git apply --check` 过后套用，再套 `s1.patch`（`config.yaml` 的 `tool_routing.core` 去掉
+`memory_write` 一行；`bundle_id` 未动）。改动文件：`orchestrator.py`、`file_extract.py`、`rag_search.py`、`session.py`、
+`tests/data/model_visible_text.snap`、`config.yaml`；`file_edit.py` 的 sha256 与套用前相同。套用前副本在草稿区 `merge-1201/pre/`。
+`tests/test_model_visible_text.py` 5 条全过（快照 sha256 前缀 `09e8ffc90e1d8850`）。后端全量测试结果见下条。
+- 合入后的测试（verifier）：后端 golden 全量 `pytest tests` 5692 过、3 跳过、0 失败（19 分钟）；`benchmarks/context_economy` 下无可收集的测试。
+  **提交与推送等用户令**（连同 `colab/` 健康检查那组、`b2_watch.py`、三份数据目录、`r2-lite.patch`、p0 补丁、计划 §7.27–§7.32）。
+- 提交前一审（reviewer，用户 12-01 晚「提交并推送」之后）：无 Critical / Major。合入差异与「`r2.patch` 去掉 `file_edit.py` 与快照两行」+ `s1.patch`
+  逐块相同，`r2-lite.patch` 在 HEAD 上零 offset 套用得到与工作区相同的六个文件；全仓没有别处写死「memory_write 在 core 里」。
+  `acf_rows.py` 的数字经独立复算全部一致（通过 5 / 3 / 6、首调 `read_file` 4 / 6 / 3、翻转 13 / 18、token 差 −64 / −438）。
+  已修的 Minor：`config.yaml` 两处注释（core 清单说明里的「记忆」、D44 注释里的「现行 core 九件」）改成与八件相符；`acf_rows.py` 的
+  跳过集合补上 remember / complete_step（与 scoring 的口径对齐，重生成的 `ACF-ROWS.md` 只变说明句，数字不变）。
+  留着没动：`tests/test_model_visible_text.py` 的 `BUDGET_CATALOG = 4590` 没有随前缀变小而收紧（预算线怎么定是第 3 期待用户定的问题）；
+  本文件 §1 里「core 9 件」是当时的记录，不改。

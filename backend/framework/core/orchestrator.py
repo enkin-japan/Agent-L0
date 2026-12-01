@@ -256,15 +256,17 @@ GET_TOOL_SCHEMA_SCHEMA = {
 
 REMEMBER_SCHEMA = {
     "name": "remember",
+    # 第2期第二批 R2(2026-11-30):触发条件加「用户让记（本次对话稍后用）」、right away 前移到调用指令、
+    # 记事板两句（进摘要 / 计划任务期内每步可见）原意保留并合句、加与 memory_write 的分界。
     "description": (
-        "Save one short note to your scratchpad — a concrete value/fact you will need LATER "
-        "(a url, an id, a file path, a number, a name). You do not need a plan to use it: in "
-        "ordinary conversation too, when a tool result gives you a value you may need again, "
-        "call remember with it — raw tool results are shortened or dropped as the conversation "
-        "grows, while your scratchpad is carried into the summary when older turns are folded. "
-        "During a planned multi-step task the scratchpad also stays visible in every following "
-        "step, so you never have to re-derive or re-fetch what you already found. Write down key "
-        "intermediate results the moment you obtain them, instead of trusting they will stay in view."
+        "Save one short note to your scratchpad — a concrete value you will need LATER in this "
+        "conversation (a url, an id, a file path, a number, a name). You do not need a plan to "
+        "use it: when a tool result gives you a value you may need again, or the user asks you "
+        "to note one for use later in this conversation, call remember with it right away — "
+        "raw tool results are shortened or dropped as the conversation grows, while the "
+        "scratchpad is carried into the summary when older turns are folded, and during a "
+        "planned task it stays visible in every later step. For a fact to keep across "
+        "conversations, use memory_write instead."
     ),
     "parameters": {
         "properties": {

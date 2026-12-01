@@ -31,7 +31,7 @@ class FileExtractTool(BaseTool):
     description = (
         "Parse a file on disk by its path: previously ingested files (find the path in context "
         "provenance markers like '[原文件：/abs/path]' or '[原音频：/abs/path]') AND any readable "
-        "file discovered via list_dir/search_files (e.g. a PDF found in a folder). "
+        "file discovered via list_dir/find_files (e.g. a PDF found in a folder). "
         "Modes by file type: "
         "PDF -> pass page='N' or 'N-M' to extract those pages' text (output is paginated; "
         "its header names the remaining pages to fetch next); "

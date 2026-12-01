@@ -106,7 +106,7 @@ DEFAULTS = {
     'quantization': 'none', 'speculative': None, 'draft_tokens': None,  # None → off（D21）；draft_tokens 只随 mtp
     'attention_backend': 'auto', 'kv_cache_dtype': 'auto', 'max_model_len': 65536,
     'gpu_memory': .72, 'stall_timeout': 600, 'bootstrap_timeout': 3600,
-    'poll_interval': 10, 'health_interval': 60, 'lines': 80,
+    'poll_interval': 10, 'health_interval': 60, 'lines': 80, 'vm': common.DEFAULT_VM,
 }
 LIMITS = {
     'minutes': (1, 240), 'draft_tokens': (1, 5), 'max_model_len': (512, 131072),
@@ -409,10 +409,14 @@ def reserve_lease(args, retry_of=None):
     if previous and previous.get('state') != STOPPED:
         raise ValueError('上一个租约尚未确认停止；先运行 status / stop')
     options = deployment_options(args)
+    vm = opt(args, 'vm')
+    if vm not in common.VM_SPECS:  # before any paid call; argparse already limits the CLI
+        raise ValueError(f'未知的 VM 规格 {vm!r}；可选：{"、".join(common.VM_SPECS)}')
     now = time.time()
     lease = {'session': common.SESSION_PREFIX + uuid.uuid4().hex[:12], 'state': PREPARING,
              'started': now, 'deadline': now + opt(args, 'minutes') * 60,
-             'gpu': common.GPU_NAME, 'model': options['model'], 'hostname': opt(args, 'hostname'),
+             'gpu': common.GPU_NAME, 'vm': vm,
+             'model': options['model'], 'hostname': opt(args, 'hostname'),
              'auth_key': str(opt(args, 'auth_key')), 'ephemeral': True, 'options': options,
              'allocation_attempted': False, 'retain': bool(getattr(args, 'retain', False)),
              'vm_layout': dict(common.LAYOUT),
@@ -990,12 +994,13 @@ def transient_refusal(stderr):
 
 
 def _allocate(lease, phase):
+    label = common.vm_spec_of(lease)['label']  # an unknown card fails here, before ALLOCATING is recorded
     with allocation_signals(), (STATE / 'allocation.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         lease.update(state=ALLOCATING, allocation_attempted=True)
         save_state(lease)  # CAS rejects a stop issued during preflight before any paid call.
         phase['allocated'] = True
-        event('开始申请 A100 40GB VM', session=lease['session'])
+        event(f'开始申请 {label} VM', session=lease['session'])
         try:
             relay_cli_output(cli('new', '-s', lease['session'], '--gpu', common.GPU_NAME,
                                  timeout=ALLOCATE_TIMEOUT, env=ALLOCATE_ENV, capture=True))
@@ -1032,13 +1037,28 @@ def _allocate(lease, phase):
 
 def _verify_gpu(lease):
     event('VM 已分配，检查 GPU 型号及占用')
-    out = remote_task(lease['session'], 'gpu_check',
-                      {'private': common.layout_of(lease)['private'],
-                       'gpu_name': common.GPU_NAME, 'memory_mib': common.GPU_MEMORY_MIB},
-                      **FIRST_CONTACT)
+    spec = common.vm_spec_of(lease)
+    try:
+        out = remote_task(lease['session'], 'gpu_check',
+                          {'private': common.layout_of(lease)['private'],
+                           'gpu_name': common.GPU_NAME, 'memory_mib': list(spec['memory_mib'])},
+                          **FIRST_CONTACT)
+    except subprocess.CalledProcessError as exc:
+        # The task printed what arrived before refusing it. Whether the CLI relays that
+        # on a failed exec is its business: without the line the original error stands.
+        arrived = marker_line(f'{exc.stdout or ""}\n{exc.stderr or ""}', 'COMPUTE_GPU_REFUSED')
+        if arrived is None:
+            raise
+        raise RuntimeError(_gpu_refusal(spec, arrived)) from exc
     if 'COMPUTE_GPU_VERIFIED' not in out:
-        raise RuntimeError('GPU 校验未通过')
+        arrived = marker_line(out, 'COMPUTE_GPU_REFUSED')
+        raise RuntimeError(_gpu_refusal(spec, arrived) if arrived else 'GPU 校验未通过')
     event('GPU 型号和空闲检查通过')
+
+
+def _gpu_refusal(spec, arrived):
+    return (f'分到的 GPU 是 {arrived.strip()} MiB，不是本次要求的 {spec["label"]}（--vm）；'
+            'Colab CLI 不能指定 A100 的显存规格，分到哪种由服务端决定，可重新 start 再试')
 
 
 def _upload_bundle(lease, temp, archive, credentials):
@@ -1114,18 +1134,41 @@ def _await_ready(lease):
 
 # ---- Supervision -----------------------------------------------------------
 
+# A timed lease is released for health only once every check round has failed for this long
+# (measured from the start of the first failed round; one round = check_compute's three
+# attempts). One failed round is not proof: on 2026-12-01 the Colab kernel channel timed out
+# for about three minutes while the inference service kept answering, and the single-round
+# rule released a VM in the middle of a run. Seconds, not rounds: a round of timeouts takes
+# ~160 s and a round of fast errors ~15 s, and both must get the same patience. A dead
+# service now costs up to this many more billed seconds; the lease deadline stays the hard cap.
+HEALTH_GRACE_SECONDS = 480
+
+
 def check_compute(lease):
     params = {'ports': {'infer': common.INFER_PORT, 'rag': common.RAG_PORT}}
     for attempt in range(3):
+        # Each failed attempt records its kind: "the task never answered" (channel) and
+        # "a service answered unhealthy" call for different fixes. Type names and service
+        # names only — no CLI output, which may carry request URLs.
+        cause = 'no-answer'
         try:
             line = marker_line(remote_task(lease['session'], 'health', params, timeout=30),
                                'COMPUTE_HEALTH')
-            if line and json.loads(line) == {'infer': True, 'rag': True}:
-                event('服务健康检查通过', session=lease['session'])
-                return
-        except (OSError, subprocess.SubprocessError):
-            pass
-        event('服务健康未确认', attempt=attempt + 1)
+            if line:
+                health = json.loads(line)
+                if health == {'infer': True, 'rag': True}:
+                    event('服务健康检查通过', session=lease['session'])
+                    return
+                down = [name for name in ('infer', 'rag')
+                        if not (isinstance(health, dict) and health.get(name) is True)]
+                cause = 'unhealthy:' + ','.join(down) if down else 'bad-answer'
+        except (OSError, subprocess.SubprocessError) as exc:
+            cause = type(exc).__name__
+        except ValueError:
+            # A garbled or truncated answer (bad JSON, undecodable output) is one more
+            # unconfirmed attempt, not a crash that skips the grace period.
+            cause = 'bad-answer'
+        event('服务健康未确认', attempt=attempt + 1, cause=cause)
         if attempt < 2:
             time.sleep(5)
     raise RuntimeError('计算端连续三次健康检查失败')
@@ -1143,6 +1186,8 @@ def monitor_ready(lease):
     save_state(lease)
     event('后台监督已确认运行', session=lease['session'], retain=lease.get('retain', False))
     interval = supervision_option(lease, 'health_interval')
+    failing_since = None  # start of the first round in the current unbroken run of failed rounds
+    seen_switch = lease.get('switch')
     while True:
         saved = current()
         if lease_ended(saved, lease):
@@ -1151,9 +1196,15 @@ def monitor_ready(lease):
         if not retained and time.time() >= lease['deadline']:
             event('租期到期，开始回收')
             return
+        if saved.get('state') in {SWITCHING, SWITCH_FAILED} or saved.get('switch') != seen_switch:
+            # A switch replaces the services that were probed: their failures do not carry over.
+            failing_since = None
+            seen_switch = saved.get('switch')
         if saved.get('state') not in {SWITCHING, SWITCH_FAILED}:
+            round_started = time.time()
             try:
                 check_compute(lease)
+                failing_since = None
             except RuntimeError:
                 # A switch may begin while a health request is in flight.
                 latest = current() or {}
@@ -1161,8 +1212,15 @@ def monitor_ready(lease):
                         or latest.get('switch') != saved.get('switch')):
                     continue
                 if not retained:
-                    raise
-                event('服务健康未确认；按手动保留设置继续保留 VM，请检查日志或手动 stop')
+                    if failing_since is None:
+                        failing_since = round_started
+                    unconfirmed = time.time() - failing_since
+                    if unconfirmed >= HEALTH_GRACE_SECONDS:
+                        raise
+                    event('服务健康未确认；尚未达到回收条件，下一轮再查',
+                          unconfirmed_s=round(unconfirmed), release_after_s=HEALTH_GRACE_SECONDS)
+                else:
+                    event('服务健康未确认；按手动保留设置继续保留 VM，请检查日志或手动 stop')
         wake_at = time.time() + interval
         if not retained:
             wake_at = min(wake_at, lease['deadline'])
@@ -1772,6 +1830,9 @@ def build_parser():
     commands.add_parser('models', help='列出 config.yaml 中钉了 revision 的 CUDA 模型')
     p = commands.add_parser('start', help='创建 VM 并部署计算端（占住终端直到部署任务在 VM 上启动，之后后台部署）')
     deployment(p)
+    p.add_argument('--vm', choices=list(common.VM_SPECS), default=DEFAULTS['vm'],
+                   help=f'本次部署要求的 GPU 规格（默认 {DEFAULTS["vm"]}）。Colab CLI 只能申请 A100、'
+                        '不能指定 40GB / 80GB：分到的不是所选规格就释放 VM 并报错（已产生计费，不自动重试）')
     p.add_argument('--minutes', type=bounded(int, 'minutes'), default=DEFAULTS['minutes'],
                    help='限时租约时长（1–240 分钟）')
     p.add_argument('--auth-key', type=Path, default=DEFAULTS['auth_key'])

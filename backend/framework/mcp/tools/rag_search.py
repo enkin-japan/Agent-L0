@@ -106,14 +106,15 @@ class RAGSearchTool(BaseTool):
     # 2026-08-10 措辞纠错（#83 准则审计）：旧文案的 "questions that require external
     # sources for verification" 把 web_research 的职权划了过来——26B 档会照字面拿
     # 本地知识库去答新闻/时事题。RAG 只管用户自己收进来的资料。
+    # 第2期第二批 R2(2026-11-30):括注例子并进文档类型列表、「stored」去重；LOCAL / web_research / retry ONCE 保留。
     description = (
-        "Search the user's LOCAL knowledge base (documents they ingested: notes, files, "
-        "papers, past material). Use it when the answer likely lives in the user's own "
-        "stored documents — 'what did that report say', their notes/manuals/records. It "
-        "knows NOTHING about the public web or current events: for news, prices, or "
-        "up-to-date public facts use web_research instead. If a first search misses, "
-        "retry ONCE with rephrased keywords (synonyms, or the language the stored "
-        "documents are written in) before concluding the knowledge base doesn't have it."
+        "Search the user's LOCAL knowledge base — documents they ingested (notes, files, "
+        "papers, manuals, records). Use it when the answer likely lives in the user's own "
+        "stored documents ('what did that report say'). It knows NOTHING about the public "
+        "web or current events: for news, prices, or up-to-date public facts use "
+        "web_research instead. If a first search misses, retry ONCE with rephrased keywords "
+        "(synonyms, or the language the documents are written in) before concluding the "
+        "knowledge base doesn't have it."
     )
     requires_approval = False
     effect = "read"     # 审批策略分类：只读取，进程外无副作用

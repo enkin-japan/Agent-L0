@@ -66,6 +66,28 @@ class SecretTests(unittest.TestCase):
         self.assertIn('https://example.test/file?[REDACTED_QUERY]', result)
 
 
+class VmSpecTests(unittest.TestCase):
+    def test_default_is_40gb_and_a_lease_without_the_field_keeps_it(self):
+        self.assertEqual(common.DEFAULT_VM, 'a100-40')
+        for lease in (None, {}, {'session': 'agent-compute-0123456789ab'}, {'vm': 'a100-40'}):
+            self.assertEqual(common.vm_spec_of(lease)['memory_mib'], (38000, 49152))
+        self.assertEqual(common.vm_spec_of({'vm': 'a100-80'})['label'], 'A100 80GB')
+        with self.assertRaises(KeyError):  # never a silent fallback to some other card
+            common.vm_spec_of({'vm': 'a100-160'})
+
+    def test_windows_are_disjoint_and_each_holds_only_its_own_card(self):
+        reported = {'a100-40': 40960, 'a100-80': 81920}  # nvidia-smi memory.total, MiB
+        self.assertEqual(set(common.VM_SPECS), set(reported))
+        windows = sorted(spec['memory_mib'] for spec in common.VM_SPECS.values())
+        for (_, high), (low, _) in zip(windows, windows[1:]):
+            self.assertLess(high, low)  # the ranges themselves, not just the two sampled cards
+        for name, spec in common.VM_SPECS.items():
+            low, high = spec['memory_mib']
+            for other, mib in reported.items():
+                with self.subTest(window=name, card=other):
+                    self.assertEqual(low <= mib <= high, name == other)
+
+
 class LayoutTests(unittest.TestCase):
     def test_lease_without_layout_is_legacy_and_copies_are_independent(self):
         self.assertEqual(common.layout_of({'session': 'agent-demo-0123456789ab'}),

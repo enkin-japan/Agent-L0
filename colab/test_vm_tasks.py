@@ -53,7 +53,7 @@ print({gpus!r} if query.startswith('--query-gpu') else {apps!r})
 
     def test_gpu_check_accepts_only_one_idle_40gb_a100(self):
         params = {'private': str(self.private), 'gpu_name': ctl.common.GPU_NAME,
-                  'memory_mib': ctl.common.GPU_MEMORY_MIB}
+                  'memory_mib': list(ctl.common.VM_SPECS['a100-40']['memory_mib'])}
         self.fake_nvidia()
         self.assertIn('COMPUTE_GPU_VERIFIED', self.execute('gpu_check', params))
         self.assertEqual(self.private.stat().st_mode & 0o777, 0o700)
@@ -67,6 +67,22 @@ print({gpus!r} if query.startswith('--query-gpu') else {apps!r})
             self.fake_nvidia(gpus, apps)
             with self.subTest(gpus=gpus, apps=apps), self.assertRaises(SystemExit):
                 self.execute('gpu_check', params)
+
+    def test_gpu_check_with_the_80gb_window_refuses_a_40gb_card_and_says_what_arrived(self):
+        params = {'private': str(self.private), 'gpu_name': ctl.common.GPU_NAME,
+                  'memory_mib': list(ctl.common.VM_SPECS['a100-80']['memory_mib'])}
+        self.fake_nvidia('NVIDIA A100-SXM4-80GB, 81920')
+        self.assertIn('COMPUTE_GPU_VERIFIED', self.execute('gpu_check', params))
+        for gpus in ['NVIDIA A100-SXM4-40GB, 40960', 'NVIDIA H100 80GB HBM3, 81559']:
+            shutil.rmtree(self.private)
+            self.fake_nvidia(gpus)
+            output = io.StringIO()
+            with self.subTest(gpus=gpus):
+                with contextlib.redirect_stdout(output), self.assertRaises(SystemExit):
+                    exec(compile(ctl.task_code('gpu_check', params), 'gpu_check', 'exec'),
+                         {'__name__': 'task'})
+                self.assertEqual(output.getvalue().strip(),
+                                 'COMPUTE_GPU_REFUSED ' + gpus.replace(',', ''))
 
     def test_progress_reports_file_or_placeholder_with_marker(self):
         self.private.mkdir()

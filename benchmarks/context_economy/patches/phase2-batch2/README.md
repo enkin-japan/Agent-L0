@@ -57,3 +57,9 @@ s1 相对 r2 的 text_hashes 完全相同——它改的是 core 清单。
 `memory_write`，它在 s1 的 catalog 基座声明里变成目录行（`{"name": "memory_write", "description": "记下长期要记住的用户事实或偏好"}`），
 base 里是完整声明。拿这三份 fake 产物试跑 `analyze_arms.py`（带上面两组声明）被拒，原因只有每臂 5 行 ≠ 170 行、缺行、
 `task_ids` 与任务文件不符、`sampling_seed_sent` 不为真（fake 后端不送种子）；没有任何跨臂 meta 或 text_hashes 差异的问题。
+
+## 实际合入的是哪一份（2026-12-01）
+
+真机对照后（计划 §7.32）合入主检出的是 `r2-lite.patch` + `s1.patch`。`r2-lite.patch` 由 `r2.patch` 程序化生成：删去
+`file_edit.py` 整节（edit_file / write_file 两件的声明保持基线文本），快照里对应的两处一并不动；其余与 `r2.patch` 逐字相同。
+真机上跑过的臂是 `r2.patch` 与 `r2.patch` + `s1.patch`；`r2-lite` 这个组合没有单独跑过。

@@ -141,8 +141,9 @@ inference:
     # 线性涨，49K 首填 42 s），qwen35 两条目原不设 = full（线性注意力占 3/4、49K 无拐点，省不出什么）；
     # D44 (iii)（2026-11-05 用户拍板）改 catalog：d44 验收批 catalog 臂成功率与 w1w2 持平（−1 [−14,+12]）、
     # 首 prompt L0 ×0.394，且 57K 召回不劣（12/14 vs w1w2 8/10），省下的前缀换给上下文。注意：这些证据
-    # 是 core 七件、CUDA INT4 条目的口径；现行 core 九件（下方 tool_routing.core）与 MLX 条目未经实机，
-    # ×0.394 对现行配置只是上界（九件前缀约多 700 tok）。
+    # 是 core 七件、CUDA INT4 条目的口径；写这段时的 core 九件与 MLX 条目未经实机，
+    # ×0.394 对那时的配置只是上界（九件前缀约多 700 tok）。2026-12-01 起 core 是八件（memory_write 移出，
+    # 见下方 tool_routing.core），前缀比九件时少约 438 tok。
     # catalog 下前缀 = system + 元工具 + agent.tool_routing.core + 任务期路由选中工具的完整 schema，其余
     # 工具只留「名字 — summary」目录行，模型用 get_tool_schema 按名取详情。
     # thinking_replay（可选，D36 / W3 2026-11-01）：条目级思考回放策略，值限 all | tool_turns | last_k，缺省 last_k；
@@ -541,10 +542,11 @@ agent:
                               # （工具声明紧跟 system，换集合=前缀缓存整段失效，进任务一次失配、退出不再失配）；
                               # 0 = 不路由（core 之外全目录行）。首个任务前的纯聊天轮无路由件。
                               # embedding 打分归 W-2b（rag_server 融合模式尚无 /embed）。
-    core:                     # 常驻完整 schema 的工具（文件/计划/记忆 + 高频带参件）；元工具 update_plan / complete_step /
+    core:                     # 常驻完整 schema 的工具（文件 + 高频带参件）；元工具 update_plan / complete_step /
                               # remember / get_tool_schema 天然常驻不必列。名字不在已注册工具里的：启动告警并跳过
                               # （rag_admin 等按探活出现，不能拒启）。
-      - memory_write
+                              # memory_write 2026-12-01 移出（真机对照两模型目标通过不变，每轮省约 438 tok；
+                              # 代价是首发常猜错参数名、被预检打回后重发）。要恢复常驻就把它加回本清单。
       - edit_file
       - write_file
       - find_files

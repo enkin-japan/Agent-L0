@@ -375,3 +375,10 @@ dynamic 策略下首轮思考、`max_tokens 4096`、`temperature 0.2`、`min_p 0
 - `rag_search` 的声明在这里恒为「Categories known at startup: default.」（`tool_token_audit.hermetic_construction` 打断
   探活的回退形）；生产里 RAG 在线时列的是真实类目名（含 `agent_memory` / `agent_notes`）。`category` 在 rag 服务端是软路由
   （类目名的向量对类目描述的向量取近邻，`rag/rag_server.py:1374-1397`），不是精确选库，`default` 没有特殊含义。所以 v2 的 `prompt:long-term-memory.*` 不判 `category`（只考选 `rag_search`）——类目选得对不对，这一层量不到。
+
+## 旧版本存档
+
+`asrun/` 存着跑过数据的旧版评测文件（现在只有桩 v8 那一版，见 `asrun/README.md`）。`benchmarks/data/toolsel-phase2-b1-*`
+两批产物的 `meta.code_hashes` 指的是那一版；它们 `ARMS.md` 开头的重跑命令用现在（v9）的分析脚本会因桩版本不符被拒，
+要逐字节复现请按 `asrun/stub-v8-20261124/README.md` 的办法。
+

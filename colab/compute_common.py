@@ -45,7 +45,20 @@ INFER_PORT = 14161
 RAG_PORT = 14162
 INFER_SERVICE = 'macagent-inference'
 GPU_NAME = 'A100'
-GPU_MEMORY_MIB = (38000, 49152)  # A100 40GB; an 80GB allocation is refused, not used
+# `start --vm` names the card a deployment requires. The Colab CLI can only ask for
+# "an A100" (`colab new --gpu A100` has no memory-size option), so which size arrives
+# is the service's choice: gpu_check refuses anything outside the chosen window and
+# the VM is released. The windows must stay disjoint.
+VM_SPECS = {
+    'a100-40': {'label': 'A100 40GB', 'memory_mib': (38000, 49152)},
+    'a100-80': {'label': 'A100 80GB', 'memory_mib': (76000, 90112)},
+}
+DEFAULT_VM = 'a100-40'
+
+
+def vm_spec_of(lease):
+    """The card a lease requires (A100 40GB when it predates the field)."""
+    return VM_SPECS[(lease or {}).get('vm') or DEFAULT_VM]
 
 # ---- Secrets ---------------------------------------------------------------
 # The only values the launcher transfers to a VM.
