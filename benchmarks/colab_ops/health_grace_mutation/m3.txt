@@ -1,0 +1,25 @@
+..................................................F.... [ 57%]
+.........................................                                        [100%]
+=================================== FAILURES ===================================
+_ ComputeCtlTests.test_timed_monitor_releases_once_failures_outlast_the_grace __
+
+self = <test_compute_ctl.ComputeCtlTests testMethod=test_timed_monitor_releases_once_failures_outlast_the_grace>
+
+    def test_timed_monitor_releases_once_failures_outlast_the_grace(self):
+        self.assertEqual(ctl.HEALTH_GRACE_SECONDS,480)  # 改这个数是改计费暴露面：要有意为之
+        calls = []
+>       with self.assertRaisesRegex(RuntimeError,'synthetic health failure'):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: RuntimeError not raised
+
+colab/test_compute_ctl.py:100: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-01 10:29:47 后台监督已确认运行 {"session": "agent-compute-0123456789ab", "retain": false}
+2026-12-01 10:29:47 服务健康未确认；尚未达到回收条件，下一轮再查 {"unconfirmed_s": 201, "release_after_s": 480}
+2026-12-01 10:29:47 服务健康未确认；尚未达到回收条件，下一轮再查 {"unconfirmed_s": 406, "release_after_s": 480}
+2026-12-01 10:29:47 服务健康未确认；尚未达到回收条件，下一轮再查 {"unconfirmed_s": 611, "release_after_s": 480}
+2026-12-01 10:29:47 服务健康未确认；尚未达到回收条件，下一轮再查 {"unconfirmed_s": 816, "release_after_s": 480}
+2026-12-01 10:29:47 服务健康未确认；尚未达到回收条件，下一轮再查 {"unconfirmed_s": 1021, "release_after_s": 480}
+=========================== short test summary info ============================
+FAILED colab/test_compute_ctl.py::ComputeCtlTests::test_timed_monitor_releases_once_failures_outlast_the_grace
+1 failed, 95 passed, 81 subtests passed in 43.44s

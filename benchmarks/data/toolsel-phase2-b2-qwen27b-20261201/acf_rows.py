@@ -95,7 +95,7 @@ def flips(a, b):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("root")
-    ap.add_argument("prev_root", help="11-30 上午会话的产物根（同名臂 base、r2）")
+    ap.add_argument("prev_root", help="前一次会话的产物根（目录名 20261130 是发起日；实际 12-01 05:21–06:47 跑；同名臂 base、r2）")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     cur = {arm: load(a.root, arm) for arm in ("base", "r2", "s1")}
@@ -104,7 +104,7 @@ def main():
 
     out = [f"# 改代码族逐行与附表（{rname}）", "",
            "由同目录 `acf_rows.py` 生成（纯标准库、只读 runs.jsonl）；重跑命令见脚本开头。驱动异常行不进分母。",
-           f"对照会话：`{pname}`（11-30 上午，同名臂 base、r2）。", "",
+           f"对照会话：`{pname}`（目录名 20261130 是发起日，实际 12-01 05:21–06:47 跑，下文仍记作「11-30」；同名臂 base、r2；两次会话逐行种子相同，不是独立重复）。", "",
            "## 1. `prompt:apply-code-fix.*`（每臂 3 任务 × 3 遍）", "",
            "「first_call」= 行上判分字段（scoring.first_substantive：跳过取声明、建计划、remember / complete_step 与本任务 lookups）；"
            "「第一条非取声明调用」= 跳过 get_tool_schema / update_plan / remember / complete_step 后的第一条调用（不跳 lookups）。`read_file` 不在注册表里。", "",

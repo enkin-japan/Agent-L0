@@ -1,0 +1,49 @@
+...................................................F... [ 57%]
+.........................................                                        [100%]
+=================================== FAILURES ===================================
+_____ ComputeCtlTests.test_timed_monitor_restarts_the_grace_after_a_switch _____
+
+self = <test_compute_ctl.ComputeCtlTests testMethod=test_timed_monitor_restarts_the_grace_after_a_switch>
+
+    def test_timed_monitor_restarts_the_grace_after_a_switch(self):
+        # 切换换掉了被探测的服务：切换前累计的失败时间不带到新服务上
+        script = [('fail',200),('fail',200),('switch',5),('fail',200),('fail',200),('stop',0)]
+>       self.assertEqual(self._timed_monitor(script),[step for step,_ in script])
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+colab/test_compute_ctl.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+colab/test_compute_ctl.py:83: in _timed_monitor
+    ctl.monitor_ready(lease)
+colab/compute_ctl.py:1206: in monitor_ready
+    check_compute(lease)
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1167: in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1171: in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1232: in _execute_mock_call
+    result = effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+_ = {'session': 'agent-compute-0123456789ab', 'state': 'ready', 'deadline': 8200.0, 'supervision_options': {'health_interval': 0}, ...}
+
+    def probe(_):
+        step, took = script[min(len(calls),len(script)-1)]; calls.append(step)
+        clock[0] += took
+        if step == 'stop': ctl.save_state({**lease,'state':'stopped'})
+        if step == 'switch': ctl._write_state({**ctl.current(),'switch':'0123456789ab'})
+>       if step in ('fail','switch'): raise RuntimeError('synthetic health failure')
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: synthetic health failure
+
+colab/test_compute_ctl.py:80: RuntimeError
+----------------------------- Captured stdout call -----------------------------
+2026-12-01 10:30:37 后台监督已确认运行 {"session": "agent-compute-0123456789ab", "retain": false}
+2026-12-01 10:30:37 服务健康未确认；尚未达到回收条件，下一轮再查 {"unconfirmed_s": 201, "release_after_s": 480}
+2026-12-01 10:30:37 服务健康未确认；尚未达到回收条件，下一轮再查 {"unconfirmed_s": 406, "release_after_s": 480}
+=========================== short test summary info ============================
+FAILED colab/test_compute_ctl.py::ComputeCtlTests::test_timed_monitor_restarts_the_grace_after_a_switch
+1 failed, 95 passed, 81 subtests passed in 43.50s

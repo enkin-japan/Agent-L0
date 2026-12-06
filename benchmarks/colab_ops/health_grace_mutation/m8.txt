@@ -1,0 +1,60 @@
+..........F............................................ [ 57%]
+.........................................                                        [100%]
+=================================== FAILURES ===================================
+_____________ ComputeCtlTests.test_health_failure_records_its_kind _____________
+
+self = <test_compute_ctl.ComputeCtlTests testMethod=test_health_failure_records_its_kind>
+
+    def test_health_failure_records_its_kind(self):
+        # 通道没答（超时 / 调用报错 / 没有标记行）与服务答了不健康要分得开；只记类型名与服务名
+        def causes(**remote):
+            with patch.object(ctl,'remote',**remote), patch.object(ctl.time,'sleep'), \
+                 patch.object(ctl,'event') as event:
+                with self.assertRaises(RuntimeError): ctl.check_compute({'session':'synthetic'})
+            return [call.kwargs.get('cause') for call in event.call_args_list]
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH {"infer":false,"rag":true}\n'),['unhealthy:infer']*3)
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH {"infer":true}\n'),['unhealthy:rag']*3)
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH [true]\n'),['unhealthy:infer,rag']*3)
+        self.assertEqual(causes(return_value='no marker\n'),['no-answer']*3)
+        self.assertEqual(causes(side_effect=subprocess.TimeoutExpired(cmd='synthetic',timeout=30)),
+                         ['TimeoutExpired']*3)
+        self.assertEqual(causes(side_effect=OSError('synthetic')),['OSError']*3)
+        # 答了但读不懂（JSON 坏了 / 多出键而两项都真）：算一次未确认，不让异常越过宽限直接回收
+>       self.assertEqual(causes(return_value='COMPUTE_HEALTH {"infer":tr\n'),['bad-answer']*3)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+colab/test_compute_ctl.py:365: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+colab/test_compute_ctl.py:355: in causes
+    with self.assertRaises(RuntimeError): ctl.check_compute({'session':'synthetic'})
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+colab/compute_ctl.py:1158: in check_compute
+    health = json.loads(line)
+             ^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/json/decoder.py:345: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def raw_decode(self, s, idx=0):
+        """Decode a JSON document from ``s`` (a ``str`` beginning with
+        a JSON document) and return a 2-tuple of the Python
+        representation and the index in ``s`` where the document ended.
+    
+        This can be used to decode a JSON document from a string that may
+        have extraneous data at the end.
+    
+        """
+        try:
+            obj, end = self.scan_once(s, idx)
+        except StopIteration as err:
+>           raise JSONDecodeError("Expecting value", s, err.value) from None
+E           json.decoder.JSONDecodeError: Expecting value: line 1 column 10 (char 9)
+
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/json/decoder.py:363: JSONDecodeError
+=========================== short test summary info ============================
+FAILED colab/test_compute_ctl.py::ComputeCtlTests::test_health_failure_records_its_kind
+1 failed, 95 passed, 81 subtests passed in 43.48s

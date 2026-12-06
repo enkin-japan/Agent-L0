@@ -1,0 +1,149 @@
+................................................FFFF... [ 57%]
+.........................................                                        [100%]
+=================================== FAILURES ===================================
+____ ComputeCtlTests.test_timed_monitor_gives_fast_failures_the_same_grace _____
+
+self = <test_compute_ctl.ComputeCtlTests testMethod=test_timed_monitor_gives_fast_failures_the_same_grace>
+
+    def test_timed_monitor_gives_fast_failures_the_same_grace(self):
+        # 宽限按时长算、不按轮数算：每轮 15 秒就报错的失败，十轮（不到 300 秒）也不得回收
+        script = [('fail',15)]*10+[('stop',0)]
+>       self.assertEqual(len(self._timed_monitor(script)),11)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+colab/test_compute_ctl.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+colab/test_compute_ctl.py:83: in _timed_monitor
+    ctl.monitor_ready(lease)
+colab/compute_ctl.py:1206: in monitor_ready
+    check_compute(lease)
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1167: in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1171: in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1232: in _execute_mock_call
+    result = effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+_ = {'session': 'agent-compute-0123456789ab', 'state': 'ready', 'deadline': 8200.0, 'supervision_options': {'health_interval': 0}, ...}
+
+    def probe(_):
+        step, took = script[min(len(calls),len(script)-1)]; calls.append(step)
+        clock[0] += took
+        if step == 'stop': ctl.save_state({**lease,'state':'stopped'})
+        if step == 'switch': ctl._write_state({**ctl.current(),'switch':'0123456789ab'})
+>       if step in ('fail','switch'): raise RuntimeError('synthetic health failure')
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: synthetic health failure
+
+colab/test_compute_ctl.py:80: RuntimeError
+----------------------------- Captured stdout call -----------------------------
+2026-12-01 10:28:03 后台监督已确认运行 {"session": "agent-compute-0123456789ab", "retain": false}
+_ ComputeCtlTests.test_timed_monitor_keeps_the_vm_while_failures_are_shorter_than_the_grace _
+
+self = <test_compute_ctl.ComputeCtlTests testMethod=test_timed_monitor_keeps_the_vm_while_failures_are_shorter_than_the_grace>
+
+    def test_timed_monitor_keeps_the_vm_while_failures_are_shorter_than_the_grace(self):
+        # 2026-12-01：一轮检查没过就回收，放掉了一台仍在答请求的 VM。没通过的时间不到宽限就不得回收，
+        # 通过一轮要重新计时：两轮失败（约 400 秒）、一轮通过、再两轮失败，仍不回收。
+        script = [('fail',200),('fail',200),('ok',5),('fail',200),('fail',200),('stop',0)]
+>       self.assertEqual(self._timed_monitor(script),[step for step,_ in script])
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+colab/test_compute_ctl.py:90: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+colab/test_compute_ctl.py:83: in _timed_monitor
+    ctl.monitor_ready(lease)
+colab/compute_ctl.py:1206: in monitor_ready
+    check_compute(lease)
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1167: in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1171: in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1232: in _execute_mock_call
+    result = effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+_ = {'session': 'agent-compute-0123456789ab', 'state': 'ready', 'deadline': 8200.0, 'supervision_options': {'health_interval': 0}, ...}
+
+    def probe(_):
+        step, took = script[min(len(calls),len(script)-1)]; calls.append(step)
+        clock[0] += took
+        if step == 'stop': ctl.save_state({**lease,'state':'stopped'})
+        if step == 'switch': ctl._write_state({**ctl.current(),'switch':'0123456789ab'})
+>       if step in ('fail','switch'): raise RuntimeError('synthetic health failure')
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: synthetic health failure
+
+colab/test_compute_ctl.py:80: RuntimeError
+----------------------------- Captured stdout call -----------------------------
+2026-12-01 10:28:03 后台监督已确认运行 {"session": "agent-compute-0123456789ab", "retain": false}
+_ ComputeCtlTests.test_timed_monitor_releases_once_failures_outlast_the_grace __
+
+self = <test_compute_ctl.ComputeCtlTests testMethod=test_timed_monitor_releases_once_failures_outlast_the_grace>
+
+    def test_timed_monitor_releases_once_failures_outlast_the_grace(self):
+        self.assertEqual(ctl.HEALTH_GRACE_SECONDS,480)  # 改这个数是改计费暴露面：要有意为之
+        calls = []
+        with self.assertRaisesRegex(RuntimeError,'synthetic health failure'):
+            self._timed_monitor([('fail',200)]*5+[('stop',0)],calls)  # 守卫失效时循环也停得下来
+>       self.assertEqual(len(calls),3)  # 第三轮结束时已连续约 600 秒没通过：就在这一轮抛出，不多等
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 1 != 3
+
+colab/test_compute_ctl.py:102: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-01 10:28:04 后台监督已确认运行 {"session": "agent-compute-0123456789ab", "retain": false}
+_____ ComputeCtlTests.test_timed_monitor_restarts_the_grace_after_a_switch _____
+
+self = <test_compute_ctl.ComputeCtlTests testMethod=test_timed_monitor_restarts_the_grace_after_a_switch>
+
+    def test_timed_monitor_restarts_the_grace_after_a_switch(self):
+        # 切换换掉了被探测的服务：切换前累计的失败时间不带到新服务上
+        script = [('fail',200),('fail',200),('switch',5),('fail',200),('fail',200),('stop',0)]
+>       self.assertEqual(self._timed_monitor(script),[step for step,_ in script])
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+colab/test_compute_ctl.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+colab/test_compute_ctl.py:83: in _timed_monitor
+    ctl.monitor_ready(lease)
+colab/compute_ctl.py:1206: in monitor_ready
+    check_compute(lease)
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1167: in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1171: in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/<用户>/.local/share/uv/python/cpython-3.13-macos-aarch64-none/lib/python3.13/unittest/mock.py:1232: in _execute_mock_call
+    result = effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+_ = {'session': 'agent-compute-0123456789ab', 'state': 'ready', 'deadline': 8200.0, 'supervision_options': {'health_interval': 0}, ...}
+
+    def probe(_):
+        step, took = script[min(len(calls),len(script)-1)]; calls.append(step)
+        clock[0] += took
+        if step == 'stop': ctl.save_state({**lease,'state':'stopped'})
+        if step == 'switch': ctl._write_state({**ctl.current(),'switch':'0123456789ab'})
+>       if step in ('fail','switch'): raise RuntimeError('synthetic health failure')
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: synthetic health failure
+
+colab/test_compute_ctl.py:80: RuntimeError
+----------------------------- Captured stdout call -----------------------------
+2026-12-01 10:28:04 后台监督已确认运行 {"session": "agent-compute-0123456789ab", "retain": false}
+=========================== short test summary info ============================
+FAILED colab/test_compute_ctl.py::ComputeCtlTests::test_timed_monitor_gives_fast_failures_the_same_grace
+FAILED colab/test_compute_ctl.py::ComputeCtlTests::test_timed_monitor_keeps_the_vm_while_failures_are_shorter_than_the_grace
+FAILED colab/test_compute_ctl.py::ComputeCtlTests::test_timed_monitor_releases_once_failures_outlast_the_grace
+FAILED colab/test_compute_ctl.py::ComputeCtlTests::test_timed_monitor_restarts_the_grace_after_a_switch
+4 failed, 92 passed, 81 subtests passed in 43.59s

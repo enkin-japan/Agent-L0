@@ -1,0 +1,197 @@
+11-30 14:11:24 launch pid=27434 trees=<草稿区>/b2run end=1796079600 chain=benchmarks/context_economy/toolsel/run_baseline_colab.sh
+11-30 15:01:00 gemma round: tries=4 rc=14 transient=1 done=FAIL_READY
+    2026-11-30 14:11:39 START deploy google/gemma-4-31B-it-qat-w4a16-ct lease 240min (attempt 1/4)
+    2026-11-30 14:12:43 deploy state=stopped before READY
+    2026-11-30 14:12:43 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 14:27:44 START deploy google/gemma-4-31B-it-qat-w4a16-ct lease 240min (attempt 2/4)
+    2026-11-30 14:28:48 deploy state=stopped before READY
+    2026-11-30 14:28:48 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 14:43:49 START deploy google/gemma-4-31B-it-qat-w4a16-ct lease 240min (attempt 3/4)
+    2026-11-30 14:44:54 deploy state=stopped before READY
+    2026-11-30 14:44:54 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 14:59:55 START deploy google/gemma-4-31B-it-qat-w4a16-ct lease 240min (attempt 4/4)
+    2026-11-30 15:01:00 deploy state=stopped before READY
+    2026-11-30 15:01:00 no READY host (attempt 4, transient=1)
+    2026-11-30 15:01:00 stop rc=0
+11-30 17:27:08 qwen round: tries=10 rc=14 transient=1 done=FAIL_READY
+    2026-11-30 15:02:15 deploy state=stopped before READY
+    2026-11-30 15:02:15 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 15:17:16 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 2/10)
+    2026-11-30 15:18:20 deploy state=stopped before READY
+    2026-11-30 15:18:20 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 15:33:22 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 3/10)
+    2026-11-30 15:34:26 deploy state=stopped before READY
+    2026-11-30 15:34:26 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 15:49:27 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 4/10)
+    2026-11-30 15:50:32 deploy state=stopped before READY
+    2026-11-30 15:50:32 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 16:05:33 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 5/10)
+    2026-11-30 16:06:37 deploy state=stopped before READY
+    2026-11-30 16:06:37 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 16:21:39 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 6/10)
+    2026-11-30 16:22:44 deploy state=stopped before READY
+    2026-11-30 16:22:44 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 16:37:45 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 7/10)
+    2026-11-30 16:38:50 deploy state=stopped before READY
+    2026-11-30 16:38:50 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 16:53:51 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 8/10)
+    2026-11-30 16:54:55 deploy state=stopped before READY
+    2026-11-30 16:54:55 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 17:09:57 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 9/10)
+    2026-11-30 17:11:02 deploy state=stopped before READY
+    2026-11-30 17:11:02 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 17:26:03 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 10/10)
+    2026-11-30 17:27:08 deploy state=stopped before READY
+    2026-11-30 17:27:08 no READY host (attempt 10, transient=1)
+    2026-11-30 17:27:08 stop rc=0
+11-30 19:53:30 qwen round: tries=10 rc=14 transient=1 done=FAIL_READY
+    2026-11-30 17:28:25 deploy state=stopped before READY
+    2026-11-30 17:28:25 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 17:43:26 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 2/10)
+    2026-11-30 17:44:30 deploy state=stopped before READY
+    2026-11-30 17:44:30 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 17:59:32 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 3/10)
+    2026-11-30 18:00:38 deploy state=stopped before READY
+    2026-11-30 18:00:38 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 18:15:39 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 4/10)
+    2026-11-30 18:16:46 deploy state=stopped before READY
+    2026-11-30 18:16:46 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 18:31:48 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 5/10)
+    2026-11-30 18:32:53 deploy state=stopped before READY
+    2026-11-30 18:32:53 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 18:47:54 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 6/10)
+    2026-11-30 18:48:59 deploy state=stopped before READY
+    2026-11-30 18:48:59 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 19:04:01 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 7/10)
+    2026-11-30 19:05:08 deploy state=stopped before READY
+    2026-11-30 19:05:08 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 19:20:09 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 8/10)
+    2026-11-30 19:21:14 deploy state=stopped before READY
+    2026-11-30 19:21:14 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 19:36:16 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 9/10)
+    2026-11-30 19:37:22 deploy state=stopped before READY
+    2026-11-30 19:37:22 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 19:52:24 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 10/10)
+    2026-11-30 19:53:30 deploy state=stopped before READY
+    2026-11-30 19:53:30 no READY host (attempt 10, transient=1)
+    2026-11-30 19:53:30 stop rc=0
+11-30 22:20:00 qwen round: tries=10 rc=14 transient=1 done=FAIL_READY
+    2026-11-30 19:54:55 deploy state=stopped before READY
+    2026-11-30 19:54:55 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 20:09:57 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 2/10)
+    2026-11-30 20:11:02 deploy state=stopped before READY
+    2026-11-30 20:11:02 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 20:26:03 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 3/10)
+    2026-11-30 20:27:09 deploy state=stopped before READY
+    2026-11-30 20:27:09 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 20:42:11 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 4/10)
+    2026-11-30 20:43:16 deploy state=stopped before READY
+    2026-11-30 20:43:16 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 20:58:18 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 5/10)
+    2026-11-30 20:59:23 deploy state=stopped before READY
+    2026-11-30 20:59:23 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 21:14:25 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 6/10)
+    2026-11-30 21:15:31 deploy state=stopped before READY
+    2026-11-30 21:15:31 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 21:30:33 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 7/10)
+    2026-11-30 21:31:39 deploy state=stopped before READY
+    2026-11-30 21:31:39 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 21:46:41 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 8/10)
+    2026-11-30 21:47:46 deploy state=stopped before READY
+    2026-11-30 21:47:46 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 22:02:47 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 9/10)
+    2026-11-30 22:03:54 deploy state=stopped before READY
+    2026-11-30 22:03:54 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 22:18:55 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 10/10)
+    2026-11-30 22:19:59 deploy state=stopped before READY
+    2026-11-30 22:19:59 no READY host (attempt 10, transient=1)
+    2026-11-30 22:20:00 stop rc=0
+12-01 00:46:14 qwen round: tries=10 rc=14 transient=1 done=FAIL_READY
+    2026-11-30 22:21:19 deploy state=stopped before READY
+    2026-11-30 22:21:19 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 22:36:21 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 2/10)
+    2026-11-30 22:37:25 deploy state=stopped before READY
+    2026-11-30 22:37:25 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 22:52:27 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 3/10)
+    2026-11-30 22:53:31 deploy state=stopped before READY
+    2026-11-30 22:53:31 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 23:08:32 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 4/10)
+    2026-11-30 23:09:38 deploy state=stopped before READY
+    2026-11-30 23:09:38 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 23:24:39 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 5/10)
+    2026-11-30 23:25:44 deploy state=stopped before READY
+    2026-11-30 23:25:44 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 23:40:46 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 6/10)
+    2026-11-30 23:41:50 deploy state=stopped before READY
+    2026-11-30 23:41:50 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-11-30 23:56:51 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 7/10)
+    2026-11-30 23:57:57 deploy state=stopped before READY
+    2026-11-30 23:57:57 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 00:12:58 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 8/10)
+    2026-12-01 00:14:03 deploy state=stopped before READY
+    2026-12-01 00:14:03 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 00:29:04 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 9/10)
+    2026-12-01 00:30:09 deploy state=stopped before READY
+    2026-12-01 00:30:09 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 00:45:10 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 10/10)
+    2026-12-01 00:46:14 deploy state=stopped before READY
+    2026-12-01 00:46:14 no READY host (attempt 10, transient=1)
+    2026-12-01 00:46:14 stop rc=0
+12-01 03:12:29 qwen round: tries=10 rc=14 transient=1 done=FAIL_READY
+    2026-12-01 00:47:29 deploy state=stopped before READY
+    2026-12-01 00:47:29 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 01:02:31 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 2/10)
+    2026-12-01 01:03:36 deploy state=stopped before READY
+    2026-12-01 01:03:36 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 01:18:37 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 3/10)
+    2026-12-01 01:19:42 deploy state=stopped before READY
+    2026-12-01 01:19:42 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 01:34:44 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 4/10)
+    2026-12-01 01:35:49 deploy state=stopped before READY
+    2026-12-01 01:35:49 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 01:50:50 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 5/10)
+    2026-12-01 01:51:55 deploy state=stopped before READY
+    2026-12-01 01:51:55 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 02:06:57 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 6/10)
+    2026-12-01 02:08:01 deploy state=stopped before READY
+    2026-12-01 02:08:01 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 02:23:03 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 7/10)
+    2026-12-01 02:24:08 deploy state=stopped before READY
+    2026-12-01 02:24:08 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 02:39:09 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 8/10)
+    2026-12-01 02:40:14 deploy state=stopped before READY
+    2026-12-01 02:40:14 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 02:55:15 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 9/10)
+    2026-12-01 02:56:19 deploy state=stopped before READY
+    2026-12-01 02:56:19 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 03:11:22 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 10/10)
+    2026-12-01 03:12:28 deploy state=stopped before READY
+    2026-12-01 03:12:28 no READY host (attempt 10, transient=1)
+    2026-12-01 03:12:29 stop rc=0
+12-01 07:05:32 qwen round: tries=10 rc=11 transient=0 done=RUN_RC=3 arm=s1
+    2026-12-01 03:12:39 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 1/10)
+    2026-12-01 03:13:46 deploy state=stopped before READY
+    2026-12-01 03:13:46 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 03:28:47 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 2/10)
+    2026-12-01 03:29:52 deploy state=stopped before READY
+    2026-12-01 03:29:52 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 03:44:53 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 3/10)
+    2026-12-01 03:45:58 deploy state=stopped before READY
+    2026-12-01 03:45:58 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 04:00:59 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 4/10)
+    2026-12-01 04:02:05 deploy state=stopped before READY
+    2026-12-01 04:02:05 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 04:17:07 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 5/10)
+    2026-12-01 04:18:12 deploy state=stopped before READY
+    2026-12-01 04:18:12 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 04:33:13 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 6/10)
+    2026-12-01 04:34:18 deploy state=stopped before READY
+    2026-12-01 04:34:18 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 04:49:20 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 7/10)
+    2026-12-01 04:50:25 deploy state=stopped before READY
+    2026-12-01 04:50:25 allocation refused transiently (no VM, nothing billed); retry in 900s
+    2026-12-01 05:05:26 START deploy RedHatAI/Qwen3.8-27B-INT4 lease 240min (attempt 8/10)
+    2026-12-01 05:21:44 READY
+    2026-12-01 07:05:32 stop rc=0
+12-01 07:05:32 ALL_DONE gemma=14 qwen=11 HALT after qwen
+12-01 07:07:02 gemma-only relaunch: left=3178s tries=4 pid=65610

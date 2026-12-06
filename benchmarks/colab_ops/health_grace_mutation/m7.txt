@@ -1,0 +1,35 @@
+..........F............................................ [ 57%]
+.........................................                                        [100%]
+=================================== FAILURES ===================================
+_____________ ComputeCtlTests.test_health_failure_records_its_kind _____________
+
+self = <test_compute_ctl.ComputeCtlTests testMethod=test_health_failure_records_its_kind>
+
+    def test_health_failure_records_its_kind(self):
+        # 通道没答（超时 / 调用报错 / 没有标记行）与服务答了不健康要分得开；只记类型名与服务名
+        def causes(**remote):
+            with patch.object(ctl,'remote',**remote), patch.object(ctl.time,'sleep'), \
+                 patch.object(ctl,'event') as event:
+                with self.assertRaises(RuntimeError): ctl.check_compute({'session':'synthetic'})
+            return [call.kwargs.get('cause') for call in event.call_args_list]
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH {"infer":false,"rag":true}\n'),['unhealthy:infer']*3)
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH {"infer":true}\n'),['unhealthy:rag']*3)
+        self.assertEqual(causes(return_value='COMPUTE_HEALTH [true]\n'),['unhealthy:infer,rag']*3)
+        self.assertEqual(causes(return_value='no marker\n'),['no-answer']*3)
+>       self.assertEqual(causes(side_effect=subprocess.TimeoutExpired(cmd='synthetic',timeout=30)),
+                         ['TimeoutExpired']*3)
+E       AssertionError: Lists differ: ["Command 'synthetic' timed out after 30 s[103 chars]nds"] != ['TimeoutExpired', 'TimeoutExpired', 'TimeoutExpired']
+E       
+E       First differing element 0:
+E       "Command 'synthetic' timed out after 30 seconds"
+E       'TimeoutExpired'
+E       
+E       + ['TimeoutExpired', 'TimeoutExpired', 'TimeoutExpired']
+E       - ["Command 'synthetic' timed out after 30 seconds",
+E       -  "Command 'synthetic' timed out after 30 seconds",
+E       -  "Command 'synthetic' timed out after 30 seconds"]
+
+colab/test_compute_ctl.py:361: AssertionError
+=========================== short test summary info ============================
+FAILED colab/test_compute_ctl.py::ComputeCtlTests::test_health_failure_records_its_kind
+1 failed, 95 passed, 81 subtests passed in 43.45s
